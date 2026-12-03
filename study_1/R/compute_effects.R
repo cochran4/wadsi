@@ -220,8 +220,8 @@ compute_causal_relative_risks <- function(bart_fit, analytic_df, config, predict
 #     3. Build a counterfactual dataset where all predictors X are set
 #        to these reference values, keeping Z fixed for each person.
 #     4. Use BART to get Pr(Y = 1 | X = x*, Z, S = 1) (p_ref).
-#     5. For each posterior draw, compute
-#          AF_i^(m) = 1 - p_ref_i^(m) / p_obs_i^(m).
+#     5. For each posterior draw, compute the rare-outcome approximation
+#          AF_i^(m) = 1 - odds(p_ref_i^(m)) / odds(p_obs_i^(m)).
 #     6. Summarize:
 #          - Individual AF: posterior mean and posterior median AF_i across draws.
 #          - Population AF: average AF_i^(m) over cases (Y = 1),
@@ -360,7 +360,9 @@ compute_attributable_fractions <- function(bart_fit, analytic_df, config, irr_re
   p_ref <- get_probs(bart_fit, x_ref_df)
   
   # --- Step 4: individual AF per draw ---------------------------------------
-  af_sN <- 1 - (p_ref / p_obs)
+  odds_obs <- p_obs / (1 - p_obs)
+  odds_ref <- p_ref / (1 - p_ref)
+  af_sN <- 1 - (odds_ref / odds_obs)
   af_mean <- colMeans(af_sN)
   af_median <- apply(af_sN, 2, median)
   
@@ -391,7 +393,9 @@ compute_attributable_fractions <- function(bart_fit, analytic_df, config, irr_re
 # Description:
 #   For each sampled individual i, define the coalition value
 #
-#       v_i(S) = E_donor[ 1 - p(x^*, Z_i) / p(X_{i,S}, X_{-S}^{donor}, Z_i) ],
+#       v_i(S) = E_donor[
+#         1 - odds{p(x^*, Z_i)} / odds{p(X_{i,S}, X_{-S}^{donor}, Z_i)}
+#       ],
 #
 #   where predictors in S are set to the individual's observed values,
 #   predictors not in S are taken from donor rows sampled from the empirical
@@ -469,7 +473,7 @@ compute_shapley_af <- function(bart_fit,
   n_obs  <- nrow(analytic_df)
   
   # Helper: posterior predicted probabilities, clipped away from 0 and 1
-  # to avoid instability in ratios such as p_ref / p_obs.
+  # to avoid instability when converting probabilities to odds.
   get_probs <- function(fit, newdata, eps = 1e-6) {
     p <- stats::predict(fit, newdata = newdata)   # draws x nrow(newdata)
     pmin(pmax(p, eps), 1 - eps)
@@ -515,6 +519,7 @@ compute_shapley_af <- function(bart_fit,
     
     # Reference probabilities for this sampled individual only.
     p_ref_i <- p_ref_draws_sel[, k]
+    odds_ref_i <- p_ref_i / (1 - p_ref_i)
     
     # Observed predictor and covariate values for individual i.
     x_i <- X_df[i, , drop = FALSE]
@@ -558,9 +563,10 @@ compute_shapley_af <- function(bart_fit,
       
       df_work <- cbind(donors, z_i_rep)
       p_obs_empty <- get_probs(bart_fit, df_work)   # draws x n_donors
+      odds_obs_empty <- p_obs_empty / (1 - p_obs_empty)
       
       # Value function for empty set
-      v_prev_draw <- rowMeans(1 - p_ref_i / p_obs_empty)
+      v_prev_draw <- rowMeans(1 - odds_ref_i / odds_obs_empty)
       
       # Accumulate empty-set value for this permutation
       v_empty_avg <- v_empty_avg + v_prev_draw
@@ -586,9 +592,10 @@ compute_shapley_af <- function(bart_fit,
         # Current coalition data: assigned predictors use x_i, unassigned
         # predictors use donors, and Z stays fixed at z_i.
         p_obs_curr <- get_probs(bart_fit, df_work)   # draws x n_donors
+        odds_obs_curr <- p_obs_curr / (1 - p_obs_curr)
         
         # Average AF across donor rows for each posterior draw.
-        v_curr_draw <- rowMeans(1 - p_ref_i / p_obs_curr)
+        v_curr_draw <- rowMeans(1 - odds_ref_i / odds_obs_curr)
         
         # Marginal contribution of nm in this permutation.
         phi_mat[, nm] <- phi_mat[, nm] + (v_curr_draw - v_prev_draw)
