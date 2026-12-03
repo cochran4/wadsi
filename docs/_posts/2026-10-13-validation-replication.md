@@ -7,7 +7,7 @@ Independent validation can strengthen confidence in research findings. ADSI uses
 
 For analyses involving linked UW Health electronic health records and Wisconsin birth records, an additional challenge arises: how can an external team independently evaluate the analysis without direct access to protected health data?
 
-### How does it work?
+## How does it work?
 
 Our approach is designed around two separate secure computing environments.
 
@@ -39,7 +39,7 @@ Our approach is designed around two separate secure computing environments.
   <em>Separate secure computing environments allow independent validation of the analytic workflow while protecting access to linked health data.</em>
 </div>
 
-### Why separate the environments?
+## Why separate the environments?
 
 The separation allows independent researchers to evaluate whether the analytic workflow performs as intended without needing access to the protected linked health data themselves.
 
