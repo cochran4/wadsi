@@ -1,6 +1,6 @@
 ---
 title: "Study 1 analysis workflow"
-subtitle: "Pilot analysis using public NHANES data"
+subtitle: "Pilot analysis using example data"
 author: "Amy Cochran"
 format:
   html:
@@ -21,9 +21,9 @@ execute:
 ::: {.callout-important}
 ## Pilot analysis
 
-This rendered document currently uses public NHANES data with diabetes as the
-outcome to test the analysis workflow. It does not use SEED data and does not
-report results about autism. The scientific framing below anticipates the
+This workflow uses the example dataset selected by its YAML configuration:
+public NHANES data or synthetic SEED-like data with simulated outcomes. It does
+not report findings from real SEED participants or scientific results about autism. The scientific framing below anticipates the
 future SEED analysis.
 :::
 
@@ -56,20 +56,29 @@ We begin by setting up the environment. Sourcing `R/imports.R` loads the librari
 source("R/imports.R")
 ```
 
-We also fix a random seed so that all stochastic steps in the pipeline (imputation, resampling, and model fitting) are reproducible.
+We use fixed, step-specific random seeds for stochastic pipeline steps, including imputation, resampling, model fitting, and Shapley sampling, so results do not depend on prior RNG use.
 
 ```{r}
 # Set seed for reproducibility across the entire pipeline
 set.seed(20260322)
 ```
 
-Next, we load a configuration file, `config_1.yaml.` This file holds the key pieces of the analysis: where the data live, which variables are treated as predictors, which are used for adjustment, and how the outcome is defined. It also records how missingness is handled and any modeling options needed later on.
+Next, we load the selected configuration file. The default, `config_1.yaml`,
+uses public NHANES data. To try the synthetic dataset, change `config_path`
+below to `synthetic_example/synthetic_config.yaml` in this document. The
+configuration specifies where the data live, which variables are predictors
+or adjustment variables, how the outcome is defined, and how missingness is
+handled.
 
-The configuration plays a central role. Rather than changing code, we change this file and rerun the pipeline.
+To switch datasets, change `config_path` rather than the analysis steps.
 
 ```{r}
 # Load configuration
-config <- yaml::read_yaml("config_1.yaml")
+config_path <- "config_1.yaml"
+config <- yaml::read_yaml(config_path)
+output_dir <- config$output_dir
+dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+knitr::opts_chunk$set(fig.path = paste0(file.path(output_dir, "figures", "study_1"), "/"))
 ```
 
 With the configuration in hand, we read in the dataset it points to.
@@ -79,7 +88,7 @@ With the configuration in hand, we read in the dataset it points to.
 raw_df <- readr::read_csv(config$data_file)
 ```
 
-We then extract the variables that define the analysis. The predictors are the early-life factors whose effects we study. The covariates are used to adjust for confounding. The outcome is the response of interest.
+We then extract the variables defined in the configuration. The predictors are the early-life factors whose effects we study. The covariates are used to adjust for confounding. Imputation-only variables provide additional information during imputation. The outcome is the response of interest.
 
 To check that everything has been read correctly, we summarize these variables in a table.
 
@@ -92,6 +101,10 @@ predictors_df$category <- "Predictor"
 covariates_df <- dplyr::bind_rows(config$covariates)
 covariates_df$category <- "Covariate"
 
+# Extract imputation-only variables
+imputation_only_df <- dplyr::bind_rows(config$imputation_only)
+imputation_only_df$category <- rep("Imputation only", nrow(imputation_only_df))
+
 # Extract outcome
 outcome_df <- dplyr::bind_rows(list(config$outcome))
 outcome_df$category <- "Outcome"
@@ -100,6 +113,7 @@ outcome_df$category <- "Outcome"
 var_summary <- dplyr::bind_rows(
   predictors_df,
   covariates_df,
+  imputation_only_df,
   outcome_df
 )
 
@@ -121,7 +135,7 @@ knitr::kable(var_summary, caption = "Variables defined in the configuration file
 
 ## Coerce data type
 
-We now prepare the dataset for analysis. We begin by keeping only the variables named in the configuration: the predictors, the covariates, and the outcome. We then assign each variable its intended type (continuous or categorical) so the data match the analysis plan.
+We now prepare the dataset for imputation. We keep the predictors, covariates, imputation-only variables, and outcome named in the configuration. We then assign each variable its intended type (continuous or categorical).
 
 ```{r}
 
@@ -158,7 +172,7 @@ summary(indicated_df)
 
 ## Impute remaining missingness
 
-After this step, some missing values may still remain. We fill these in using single imputation, producing a complete dataset for downstream analysis.
+After this step, some missing values may still remain. We use single imputation with `mice` (`m = 1`) and its default methods. The imputation dataset includes predictors, covariates, imputation-only variables, and the outcome. The original outcome values, including missing values, are restored after imputation; any temporary outcome imputations used internally by `mice` are not retained as analysis outcomes. Imputation-only variables can themselves be imputed when incomplete. Logged events are displayed, and the workflow stops if missing values remain.
 
 ```{r}
 
@@ -170,9 +184,9 @@ summary(imputed_df)
 
 ```
 
-## Remove observations with missing outcomes
+## Remove observations with missing outcomes and select analysis variables
 
-One final detail remains. If the outcome is missing, that observation cannot be used. So we remove rows with missing outcome values and take what remains as the analytic dataset for the analysis.
+We retain only the configured predictors, covariates, and outcome for the analysis model. Imputation-only variables are excluded at this stage. Records with missing outcomes are removed.
 
 ```{r}
 # Finalize analytic dataset
@@ -232,6 +246,8 @@ if (is_sandbox_data) {
   n_cases <- 2027
   n_controls <- 2696
 
+  set.seed(20260323)
+
   # Resample with replacement within outcome groups
   analytic_df <- dplyr::bind_rows(
     analytic_df |>
@@ -267,30 +283,39 @@ y_train <- analytic_df[[outcome_var]]
 nchain <- 8L
 nskip <- 30000L
 ndpost <- 1000L
-model_path <- "outputs/models/reference_outcome_bart.rds"
+model_path <- file.path(output_dir, "models/reference_outcome_bart.rds")
+model_time_path <- file.path(
+  output_dir,
+  "models/reference_outcome_bart_elapsed_seconds.rds"
+)
 
 # Reuse the fitted model when it is already available. Otherwise, fit and save
 # it once.
 if (file.exists(model_path)) {
   bart_fit <- readRDS(model_path)
 } else {
-  dir.create("outputs/models", recursive = TRUE, showWarnings = FALSE)
-  bart_fit <- dbarts::bart(
-    x.train   = x_train,
-    y.train   = y_train,
-    keeptrees = TRUE,
-    verbose   = FALSE,
-    nchain    = nchain,
-    nthread   = 8L,
-    nskip     = nskip,
-    ndpost    = ndpost * 12L,
-    keepevery = 12L,
-    seed      = 20260322L
-  )
+  dir.create(file.path(output_dir, "models"), recursive = TRUE, showWarnings = FALSE)
+  model_elapsed_seconds <- system.time({
+    bart_fit <- dbarts::bart(
+      x.train   = x_train,
+      y.train   = y_train,
+      keeptrees = TRUE,
+      verbose   = FALSE,
+      nchain    = nchain,
+      nthread   = 8L,
+      nskip     = nskip,
+      ndpost    = ndpost * 12L,
+      keepevery = 12L,
+      seed      = 20260322L
+    )
+  })[["elapsed"]]
   bart_fit$fit$storeState()
   saveRDS(bart_fit, model_path)
+  saveRDS(model_elapsed_seconds, model_time_path)
 }
 ```
+
+Reuse a saved fit only when the analytic data, variable definitions, and BART settings are unchanged.
 
 The model uses eight parallel chains with 30,000 burn-in iterations and 12,000
 post-burn iterations per chain. Every twelfth post-burn draw is retained, giving
@@ -310,7 +335,7 @@ diag_results <- model_diagnostics(
   bart_fit = bart_fit,
   analytic_df = analytic_df,
   outcome_var = final_config$outcome$name,
-  save_path = "outputs/diagnostics/reference",
+  save_path = file.path(output_dir, "diagnostics/reference"),
   nchain = nchain,
   ndpost = ndpost
 )
@@ -363,12 +388,16 @@ plot_individual_rr(
   irr_results$irr_summary_df,
   final_config,
   predictor_stats_df,
-  save_path = "outputs/individual_rr.png",
-  save_path_vertical = "outputs/individual_rr_vertical.png"
+  save_path = file.path(output_dir, "individual_rr.png"),
+  save_path_vertical = file.path(output_dir, "individual_rr_vertical.png")
 )
 ```
 
-![](outputs/individual_rr_vertical.png){width="80%"}
+```{r}
+#| echo: false
+#| out-width: "80%"
+knitr::include_graphics(file.path(output_dir, "individual_rr_vertical.png"))
+```
 
 ## Population relative risks
 
@@ -558,7 +587,7 @@ We plot a histogram of the posterior medians of the conditional attributable fra
 # Plot posterior medians of conditional attributable fractions
 plot_individual_af(af_results$af_median,
                    af_results$paf_summary,
-                   save_path = "outputs/individual_af_hist.png")
+                   save_path = file.path(output_dir, "individual_af_hist.png"))
 ```
 
 ## Population attributable fraction
@@ -608,7 +637,8 @@ af_shapley <- compute_shapley_af(
   n_individuals = 200,
   n_samples = 50,
   n_donors = 50,
-  n_cores = 6 # Socket workers support Windows and macOS
+  n_cores = 6, # Socket workers support Windows and macOS
+  seed = 20260324L
 )
 ```
 
@@ -620,12 +650,16 @@ af_shapley_plot <- plot_shapley_beeswarm(
   analytic_df       = analytic_df,
   config            = final_config,
   predictor_stats_df = predictor_stats_df,
-  save_path         = "outputs/shapley_beeswarm.png",
-  save_path_vertical = "outputs/shapley_beeswarm_vertical.png"
+  save_path         = file.path(output_dir, "shapley_beeswarm.png"),
+  save_path_vertical = file.path(output_dir, "shapley_beeswarm_vertical.png")
 )
 ```
 
-![](outputs/shapley_beeswarm_vertical.png){width="80%"}
+```{r}
+#| echo: false
+#| out-width: "80%"
+knitr::include_graphics(file.path(output_dir, "shapley_beeswarm_vertical.png"))
+```
 
 ## Population Shapley decomposition
 
@@ -654,7 +688,9 @@ af_shapley$population_feature_shapley |>
   )
 ```
 
-# CAB-motivated interpretations of the fitted model
+# Changes after protocol acceptance
+
+## CAB-motivated interpretations of the fitted model
 
 ::: callout-important
 ## Contrasts specified after protocol acceptance
@@ -669,7 +705,7 @@ The CAB asked how factors “stack” together and how selected combinations com
 source("R/joint_contrasts.R")
 ```
 
-## Questions motivating the SEED contrasts
+### Questions motivating the SEED contrasts
 
 The CAB asked how factors “stack” when they occur together. We address this through joint comparisons for selected groups and for all nine predictors together. All predictors in a group are changed simultaneously; these are separate comparisons, not sequential additions.
 
@@ -684,7 +720,7 @@ The SEED questions motivating these contrasts are:
 
 The predictor groups are defined in the analysis configuration. The results table reports the actual comparison and reference settings selected from the fitted model.
 
-## Configured joint contrasts
+### Configured joint contrasts
 
 The groups of predictors varied together are listed in `config_1.yaml`, including a comparison involving all configured predictors.
 
@@ -723,7 +759,41 @@ The figure shows the same population contrasts in the same order as the table. P
 joint_rr_plot <- plot_joint_relative_risks(
   joint_rr_results$weighted_summary,
   config = final_config,
-  save_path = "outputs/joint_relative_risks.png"
+  save_path = file.path(output_dir, "joint_relative_risks.png")
 )
 print(joint_rr_plot)
+```
+
+## Imputation workflow (December 6, 2026)
+
+We revised the imputation workflow to support a common set of imputation variables across the planned primary and secondary models. Additional variables can be specified in the configuration under `imputation_only`, using the same name and type structure as predictors and covariates. These variables inform imputation but are excluded from the analysis model unless separately configured as predictors or covariates.
+
+The earlier implementation excluded the outcome from imputation and removed records with missing outcomes afterward. The revised implementation includes the outcome when imputing other variables, then restores the original outcome values and removes records with missing outcomes at the same finalization step as before. We continue to use single imputation (`m = 1`) with the default `mice` methods.
+
+In the public NHANES sandbox, education was added as an imputation-only variable to exercise this workflow. These changes can alter the analytic data and fitted results.
+
+Earlier results and rendered reports are preserved in `archive/pre_imputation_update_2026-12-06/`; ignored fitted-model caches are retained separately in `outputs/models/pre_imputation_update_2026-12-06/`. The workflow retains the original cache filenames under the selected configuration’s `output_dir`.
+
+## Reproducibility record
+
+The Quarto execution seed is `20260322`. Imputation and model-fitting routines use fixed seeds based on `20260322`; optional sandbox resampling uses `20260323`, and Shapley sampling uses `20260324`. Parallel chains, cross-validation folds, and Shapley workers use deterministic seed offsets or RNG streams.
+
+The Study 1 project uses `renv.lock` to pin R package versions for both reports. The Study 1 `.Rprofile` automatically runs `renv::restore()` when R starts in this project, so the locked packages are available before a report renders. The import script stops with a clear message if required packages are missing rather than installing unpinned versions. The record below captures the R/platform details, RNG kind, Quarto CLI version, and loaded R package versions for this render. R and Quarto themselves must be installed separately.
+
+```{r}
+quarto_path <- Sys.which("quarto")
+if (nzchar(quarto_path)) {
+  quarto_version <- system2(
+    quarto_path,
+    "--version",
+    stdout = TRUE,
+    stderr = TRUE
+  )
+  cat("Quarto version:", paste(quarto_version, collapse = " "), "\n")
+} else {
+  cat("Quarto CLI: not found in PATH\n")
+}
+
+cat("RNG kind:", paste(RNGkind(), collapse = ", "), "\n\n")
+utils::sessionInfo()
 ```

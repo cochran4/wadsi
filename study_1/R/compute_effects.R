@@ -449,7 +449,10 @@ compute_shapley_af <- function(bart_fit,
                                n_individuals = 5,
                                n_samples = 100,
                                n_donors  = 50,
-                               n_cores   = 1L) {
+                               n_cores   = 1L,
+                               seed      = 20260324L) {
+
+  set.seed(seed)
   
   # ---------------------------------------------------------------------------
   # 1. Basic setup
@@ -665,6 +668,10 @@ compute_shapley_af <- function(bart_fit,
   n_workers <- min(n_cores, length(idx))
 
   if (n_workers > 1L) {
+    # Prediction from a reloaded dbarts fit consumes its cached sampler state.
+    # Refresh it before serialization so workers restore the fitted trees.
+    bart_fit$fit$storeState()
+
     # Resolve arguments before serialization: their promises can refer to
     # objects in the calling session that do not exist on socket workers.
     worker_env <- list2env(list(

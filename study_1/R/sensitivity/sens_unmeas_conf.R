@@ -503,36 +503,57 @@ fit_proxy_sensitivity_model_chains <- function(
     as.integer(seed) + seq_len(nchain) - 1L
   }
 
-  chains <- parallel::mclapply(seq_len(nchain), function(chain_id) {
-    # Use a distinct but reproducible seed for the predictor model and U.
-    if (!is.na(chain_seeds[chain_id])) {
-      set.seed(chain_seeds[chain_id])
-    }
+  # Evaluate caller expressions here, before sending inputs to socket workers.
+  # Earlier predictions from a loaded fit may have consumed its saved state.
+  reference_model$fit$storeState()
+  worker_args <- list(
+    analytic_df = analytic_df, y_var = y_var, x_var = x_var,
+    beta_x = beta_x, beta_y = beta_y, reference_model = reference_model,
+    population_priors = population_priors,
+    predictor_stats_df = predictor_stats_df, x_ref = x_ref, x_alt = x_alt,
+    pi_u = pi_u, x_burn = x_burn, inner_burn = inner_burn,
+    inner_keep = inner_keep, inner_thin = inner_thin
+  )
 
-    fit <- fit_one_proxy_sensitivity_model(
-      analytic_df = analytic_df,
-      y_var = y_var,
-      x_var = x_var,
-      beta_x = beta_x,
-      beta_y = beta_y,
-      reference_model = reference_model,
-      population_priors = population_priors,
-      predictor_stats_df = predictor_stats_df,
-      x_ref = x_ref,
-      x_alt = x_alt,
-      reference_chain = chain_id,
-      pi_u = pi_u,
-      x_burn = x_burn,
-      inner_burn = inner_burn,
-      inner_keep = inner_keep,
-      inner_thin = inner_thin
+  run_chain <- function(chain_id, inputs, seeds) {
+    if (!is.na(seeds[chain_id])) set.seed(seeds[chain_id])
+    fit <- do.call(
+      fit_one_proxy_sensitivity_model,
+      c(inputs, list(reference_chain = chain_id))
     )
-
     fit$summary$chain <- chain_id
     fit$settings$chain <- chain_id
-    fit$settings$seed <- chain_seeds[chain_id]
+    fit$settings$seed <- seeds[chain_id]
     fit
-  }, mc.cores = nchain, mc.set.seed = FALSE)
+  }
+  # Dependencies are exported below; do not serialize the calling environment.
+  environment(run_chain) <- globalenv()
+
+  fit_sensitivity_chains <- function() {
+    cl <- parallel::makePSOCKcluster(nchain)
+    on.exit(parallel::stopCluster(cl), add = TRUE)
+
+    parallel::clusterExport(
+      cl,
+      varlist = c(
+        "fit_one_proxy_sensitivity_model",
+        "prepare_sensitivity_data",
+        "prepare_prr_data",
+        "extract_reference_chain",
+        "sample_u",
+        "log_probit_likelihood",
+        "compute_prr_draw"
+      ),
+      envir = environment(fit_one_proxy_sensitivity_model)
+    )
+
+    parallel::parLapply(
+      cl, seq_len(nchain), run_chain,
+      inputs = worker_args, seeds = chain_seeds
+    )
+  }
+
+  chains <- fit_sensitivity_chains()
   names(chains) <- paste0("chain_", seq_len(nchain))
 
   summary <- do.call(rbind, lapply(chains, `[[`, "summary"))

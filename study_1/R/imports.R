@@ -8,10 +8,8 @@ source("R/plots.R")
 source("R/sensitivity/compare_bart_software.R")
 source("R/sensitivity/cross_validation.R")
 source("R/sensitivity/sens_unmeas_conf.R")
+source("R/sensitivity/proxy_measurement.R")
 source("R/sensitivity/proxy_models.R")
-
-# Toggle automatic installation of missing packages
-INSTALL_MISSING <- TRUE
 
 # Required packages
 pkgs <- c(
@@ -34,20 +32,13 @@ pkgs <- c(
   "ggbeeswarm"
 )
 
-# Set a CRAN mirror if needed
-if (isTRUE(INSTALL_MISSING)) {
-  repos <- getOption("repos")
-  if (is.null(repos) || identical(repos["CRAN"], "@CRAN@")) {
-    options(repos = c(CRAN = "https://cloud.r-project.org"))
-  }
-}
-
-# Install missing packages
-if (isTRUE(INSTALL_MISSING)) {
-  missing_pkgs <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
-  if (length(missing_pkgs) > 0) {
-    install.packages(missing_pkgs, dependencies = TRUE)
-  }
+missing_pkgs <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
+if (length(missing_pkgs) > 0L) {
+  stop(
+    "Missing required packages: ",
+    paste(missing_pkgs, collapse = ", "),
+    ". Run renv::restore() from the study_1 directory."
+  )
 }
 
 # Load packages quietly

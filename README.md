@@ -1,45 +1,38 @@
 # Wisconsin Autism Data Science Initiative
 
-This repository contains code and public-facing materials from the Wisconsin
-Autism Data Science Initiative (WADSI) at the University of Wisconsin–Madison.
-The project develops and applies data-science methods to better understand
+This repository contains code and public materials from the Wisconsin Autism
+Data Science Initiative (WADSI) at the University of Wisconsin–Madison.
+WADSI develops and applies causal inference methods to better understand
 autism and the factors that shape autistic people's lives.
 
-## Study 1
+## Studies
 
-The `study_1/` directory contains the developing analysis workflow for the
-first study. The workflow uses Bayesian additive regression trees (BART) to
-estimate individual- and population-level measures of association and
-attributable fractions. It also contains sensitivity analyses examining BART
-implementation, MCMC configuration, predictive performance, and unmeasured
-confounding.
+### Study 1: Early-life factors and autism likelihood
 
-> **Pilot status:** The currently rendered reports use public NHANES data with
-> diabetes as the outcome to test the analysis workflow. They do not use SEED
-> data and do not report results about autism. The language describing the
-> scientific aims anticipates the future SEED analysis.
+Study 1 examines how factors during pregnancy and around birth relate to the
+likelihood of autism, including how that likelihood may change when several
+factors change together. See the [Study 1 README](study_1/README.md) for its
+analysis plan, reports, and workflow.
 
-Rendered reports:
+### Study 2: Autism heterogeneity and features
 
-- [Study 1 analysis](https://cochran4.github.io/wadsi/reports/study_1.html)
-- [Study 1 sensitivity analyses](https://cochran4.github.io/wadsi/reports/study_1_sensitivity.html)
+Study 2 examines how early-life factors relate to differences in autism
+presentation and features. See the [Study 2 README](study_2/README.md) for its
+scope and current status.
 
-The corresponding Quarto source files are
-[`study_1/study_1.qmd`](study_1/study_1.qmd) and
-[`study_1/study_1_sensitivity.qmd`](study_1/study_1_sensitivity.qmd).
+### Study 3: Factors related to rising prevalence
 
-## Repository structure
+Study 3 examines how early-life factors relate to rising autism prevalence
+across birth cohorts by transporting relative-risk estimates from SEED to
+linked EHR and birth-record cohorts. See the
+[Study 3 README](study_3/README.md) for its purpose and current status.
 
-- `study_1/`: analysis documents, R functions, configuration, and rendered
-  output for Study 1
-- `docs/`: source for the WADSI website and the GitHub Pages copies of the
-  rendered reports
-- `old/`: archived project files
+## Data and materials
 
-SEED study data and fitted models derived from those data are not included in
-the repository. The current rendered reports contain results from the public
-NHANES pilot analysis and can be viewed without downloading the repository or
-running the analyses.
+SEED and linked EHR data are held in protected research environments and are
+not included here. Study 1's reports use public NHANES pilot data. Study 1's
+README links to those reports and explains how to try its primary workflow
+with simulated data.
 
 ## Website
 
@@ -48,5 +41,5 @@ and background information.
 
 ## License
 
-Code and other repository materials are available under the terms in
+The terms for using this code and other repository materials are in
 [`LICENSE`](LICENSE).

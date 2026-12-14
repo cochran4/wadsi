@@ -1,6 +1,6 @@
 ---
 title: "Sensitivity analyses for study 1"
-subtitle: "Pilot analysis using public NHANES data"
+subtitle: "Pilot analysis using example data"
 author: "Amy Cochran"
 format:
   html:
@@ -21,10 +21,12 @@ execute:
 ::: {.callout-important}
 ## Pilot analysis
 
-This rendered document currently uses public NHANES data with diabetes as the
-outcome to test the analysis workflow. It does not use SEED data and does not
-report results about autism. The sensitivity results shown here are pilot
-results and are not results from the planned autism analysis.
+This workflow defaults to the public NHANES dataset selected by
+`config_1.yaml`. To run sensitivity checks on the synthetic primary-model
+example, change `config_path` below to
+`synthetic_example/synthetic_config.yaml`. These checks use the primary
+model's variables. Synthetic data are not participant data, and results are
+not scientific findings about autism.
 :::
 
 This document checks whether the conclusions from the primary analysis are sensitive to the number and length of the MCMC chains, the probit BART implementation, and unmeasured confounding. Each analysis changes one part of the primary analysis and examines whether the results remain stable.
@@ -33,7 +35,9 @@ This document checks whether the conclusions from the primary analysis are sensi
 
 The sensitivity analyses use the same analytic dataset and preprocessing steps as the primary analysis. We reproduce those steps here rather than loading a previously saved analytic dataset. This keeps the full data-processing workflow visible within the rendered document, allows us to repeat the associated data checks, and avoids creating additional files containing protected health information.
 
-We first read the analysis configuration and source the shared functions used throughout the project. We then import the original data, assign the specified variable types, calculate the summaries needed to define contrasts for continuous predictors, create missingness indicators, impute missing values, and construct the final dataset supplied to the models. The same random seed and preprocessing sequence are used in the primary and sensitivity analyses so that both begin with the same realized analytic dataset.
+We first read the analysis configuration and source the shared functions used throughout the project. We then import the original data, assign the specified variable types, calculate the summaries needed to define contrasts for continuous predictors, create missingness indicators, impute missing values, and construct the final dataset supplied to the models. The same explicit imputation and resampling seeds and preprocessing sequence are used in the primary and sensitivity analyses so that both begin with the same realized analytic dataset.
+
+Single imputation uses `mice` (`m = 1`) with its default methods and includes predictors, covariates, imputation-only variables, and the outcome. The original outcome values, including missing values, are restored after imputation; temporary outcome imputations are not retained as analysis outcomes. Records with missing outcomes are removed in the finalization step. Imputation-only variables are removed when selecting the analysis columns. Logged events are displayed, and imputation stops if missing values remain.
 
 ```{r}
 
@@ -44,7 +48,11 @@ source("R/imports.R")
 set.seed(20260322)
 
 # Configuration
-config <- yaml::read_yaml("config_1.yaml")
+config_path <- "config_1.yaml"
+config <- yaml::read_yaml(config_path)
+output_dir <- config$output_dir
+dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+knitr::opts_chunk$set(fig.path = paste0(file.path(output_dir, "figures", "study_1_sensitivity"), "/"))
 
 # Raw data and prepare data types
 raw_df <- readr::read_csv(config$data_file)
@@ -99,6 +107,8 @@ if (is_sandbox_data) {
   n_cases <- 2027
   n_controls <- 2696
 
+  set.seed(20260323)
+
   # Keep repeated copies of one original record in the same cross-validation
   # fold so that an identical record cannot occur in training and test data.
   analytic_df$.cross_validation_group <- seq_len(nrow(analytic_df))
@@ -140,13 +150,21 @@ y_train <- analytic_df[[outcome_var]]
 
 # Load the eight-chain reference model when available. Otherwise, fit and save
 # it once for later renders.
-dir.create("outputs/models", recursive = TRUE, showWarnings = FALSE)
+dir.create(file.path(output_dir, "models"), recursive = TRUE, showWarnings = FALSE)
 set.seed(20260322)
-reference_model_path <- "outputs/models/reference_outcome_bart.rds"
+reference_model_path <- file.path(output_dir, "models/reference_outcome_bart.rds")
+reference_model_time_path <- file.path(
+  output_dir,
+  "models/reference_outcome_bart_elapsed_seconds.rds"
+)
 
 if (file.exists(reference_model_path)) {
   bart_fit <- readRDS(reference_model_path)
-  reference_model_time <- NA_real_
+  reference_model_time <- if (file.exists(reference_model_time_path)) {
+    readRDS(reference_model_time_path)
+  } else {
+    NA_real_
+  }
 } else {
   reference_model_time <- system.time({
     bart_fit <- dbarts::bart(
@@ -164,6 +182,7 @@ if (file.exists(reference_model_path)) {
   })[["elapsed"]]
   bart_fit$fit$storeState()
   saveRDS(bart_fit, reference_model_path)
+  saveRDS(reference_model_time, reference_model_time_path)
 }
 ```
 
@@ -174,13 +193,25 @@ The saved model should only be reused when the analytic data, variable definitio
 We next examine how the allocation of a fixed sampling budget across chains affects the convergence diagnostics. The reference fit uses eight chains. We compare it with four longer chains and twelve shorter chains while holding approximately constant the total number of retained draws and total iterations. Thus, differences between the fits reflect how the same computational effort is distributed across chains rather than a larger sampling budget.
 
 ```{r}
-four_chain_path <- "outputs/models/four_chain_outcome_bart.rds"
-twelve_chain_path <- "outputs/models/twelve_chain_outcome_bart.rds"
+four_chain_path <- file.path(output_dir, "models/four_chain_outcome_bart.rds")
+four_chain_time_path <- file.path(
+  output_dir,
+  "models/four_chain_outcome_bart_elapsed_seconds.rds"
+)
+twelve_chain_path <- file.path(output_dir, "models/twelve_chain_outcome_bart.rds")
+twelve_chain_time_path <- file.path(
+  output_dir,
+  "models/twelve_chain_outcome_bart_elapsed_seconds.rds"
+)
 
 # Load each saved comparison when available. Otherwise, fit and save it once.
 if (file.exists(four_chain_path)) {
   four_chain_fit <- readRDS(four_chain_path)
-  four_chain_time <- NA_real_
+  four_chain_time <- if (file.exists(four_chain_time_path)) {
+    readRDS(four_chain_time_path)
+  } else {
+    NA_real_
+  }
 } else {
   set.seed(20260322)
   four_chain_time <- system.time({
@@ -199,11 +230,16 @@ if (file.exists(four_chain_path)) {
   })[["elapsed"]]
   four_chain_fit$fit$storeState()
   saveRDS(four_chain_fit, four_chain_path)
+  saveRDS(four_chain_time, four_chain_time_path)
 }
 
 if (file.exists(twelve_chain_path)) {
   twelve_chain_fit <- readRDS(twelve_chain_path)
-  twelve_chain_time <- NA_real_
+  twelve_chain_time <- if (file.exists(twelve_chain_time_path)) {
+    readRDS(twelve_chain_time_path)
+  } else {
+    NA_real_
+  }
 } else {
   set.seed(20260322)
   twelve_chain_time <- system.time({
@@ -222,6 +258,7 @@ if (file.exists(twelve_chain_path)) {
   })[["elapsed"]]
   twelve_chain_fit$fit$storeState()
   saveRDS(twelve_chain_fit, twelve_chain_path)
+  saveRDS(twelve_chain_time, twelve_chain_time_path)
 }
 ```
 
@@ -267,7 +304,7 @@ four_chain_diagnostics <- model_diagnostics(
   bart_fit = four_chain_fit,
   analytic_df = analytic_df,
   outcome_var = outcome_var,
-  save_path = "outputs/diagnostics/chain_allocation/four_chains",
+  save_path = file.path(output_dir, "diagnostics/chain_allocation/four_chains"),
   nchain = 4L,
   ndpost = 2000L
 )
@@ -276,7 +313,7 @@ eight_chain_diagnostics <- model_diagnostics(
   bart_fit = bart_fit,
   analytic_df = analytic_df,
   outcome_var = outcome_var,
-  save_path = "outputs/diagnostics/reference",
+  save_path = file.path(output_dir, "diagnostics/reference"),
   nchain = 8L,
   ndpost = 1000L
 )
@@ -285,7 +322,7 @@ twelve_chain_diagnostics <- model_diagnostics(
   bart_fit = twelve_chain_fit,
   analytic_df = analytic_df,
   outcome_var = outcome_var,
-  save_path = "outputs/diagnostics/chain_allocation/twelve_chains",
+  save_path = file.path(output_dir, "diagnostics/chain_allocation/twelve_chains"),
   nchain = 12L,
   ndpost = 667L
 )
@@ -433,7 +470,7 @@ Before changing the assumptions of the model, we compare four probit BART implem
 We deliberately retain the model defaults of each function. Thus, `BART` and `flexBART` use 50 trees, `dbarts::bart` uses 200 trees, and `dbarts::bart2` uses 75 trees. We also leave their ordinary prior settings unchanged, including the family-specific default for `k` in `bart2()`. We override only the number and length of chains, thinning, parallelization, random seed, and whether trees and training fits are saved. The latter settings affect computation and stored output rather than the fitted model specification.
 
 ```{r}
-comparison_model_path <- "outputs/models/probit_bart_comparison.rds"
+comparison_model_path <- file.path(output_dir, "models/probit_bart_comparison.rds")
 
 if (file.exists(comparison_model_path)) {
   comparison_fits <- readRDS(comparison_model_path)
@@ -489,8 +526,8 @@ software_diagnostic_results <- comparison_model_diagnostics(
   reference_model = bart_fit,
   analytic_df = analytic_df,
   outcome_var = outcome_var,
-  save_path = "outputs/diagnostics/software_comparison",
-  reference_save_path = "outputs/diagnostics/reference"
+  save_path = file.path(output_dir, "diagnostics/software_comparison"),
+  reference_save_path = file.path(output_dir, "diagnostics/reference")
 )
 
 software_diagnostics <- software_diagnostic_results$summary
@@ -504,7 +541,7 @@ software_diagnostics$adequate_individual_diagnostics <- with(
 
 readr::write_csv(
   software_diagnostics,
-  "outputs/diagnostics/software_comparison/summary.csv"
+  file.path(output_dir, "diagnostics/software_comparison/summary.csv")
 )
 
 software_diagnostics |>
@@ -540,7 +577,7 @@ software_diagnostic_results$diagnostics$BART$plots$calib +
   )
 ```
 
-Elapsed time includes the complete set of chains for each implementation. These times describe computational cost on the machine used to render this document; they are not measures of statistical performance. The reference-model time is shown as missing when that saved model is loaded rather than fitted during the current render.
+Elapsed time includes the complete set of chains for each implementation. These times describe computational cost on the machine used to render this document; they are not measures of statistical performance. When the reference model is reused, its recorded fit time is loaded from the cache metadata.
 
 ```{r}
 software_timing <- rbind(
@@ -596,7 +633,7 @@ software_prr_plot <- plot_bart_comparison_prrs(
 )
 
 ggplot2::ggsave(
-  "outputs/diagnostics/software_comparison/prr_comparison.png",
+  file.path(output_dir, "diagnostics/software_comparison/prr_comparison.png"),
   software_prr_plot,
   width = 10,
   height = 9,
@@ -614,7 +651,7 @@ Each fold uses the same sampling strategy as the primary reference model: eight 
 
 ```{r}
 cross_validation_path <-
-  "outputs/diagnostics/cross_validation/reference_cross_validation.rds"
+  file.path(output_dir, "diagnostics/cross_validation/reference_cross_validation.rds")
 
 if (file.exists(cross_validation_path)) {
   reference_cross_validation <- readRDS(cross_validation_path)
@@ -633,18 +670,18 @@ if (file.exists(cross_validation_path)) {
   )
 
   dir.create(
-    "outputs/diagnostics/cross_validation",
+    file.path(output_dir, "diagnostics/cross_validation"),
     recursive = TRUE,
     showWarnings = FALSE
   )
   saveRDS(reference_cross_validation, cross_validation_path)
   readr::write_csv(
     reference_cross_validation$fold_metrics,
-    "outputs/diagnostics/cross_validation/fold_metrics.csv"
+    file.path(output_dir, "diagnostics/cross_validation/fold_metrics.csv")
   )
   readr::write_csv(
     reference_cross_validation$heldout_predictions,
-    "outputs/diagnostics/cross_validation/heldout_predictions.csv"
+    file.path(output_dir, "diagnostics/cross_validation/heldout_predictions.csv")
   )
 }
 ```
@@ -705,7 +742,7 @@ sensitivity_settings <- data.frame(
 )
 
 unmeasured_confounding_path <-
-  "outputs/diagnostics/unmeasured_confounding/results.rds"
+  file.path(output_dir, "diagnostics/unmeasured_confounding/results.rds")
 
 if (file.exists(unmeasured_confounding_path)) {
   unmeasured_confounding_sensitivity <-
@@ -727,7 +764,7 @@ if (file.exists(unmeasured_confounding_path)) {
   )
 
   dir.create(
-    "outputs/diagnostics/unmeasured_confounding",
+    file.path(output_dir, "diagnostics/unmeasured_confounding"),
     recursive = TRUE,
     showWarnings = FALSE
   )
@@ -737,11 +774,11 @@ if (file.exists(unmeasured_confounding_path)) {
   )
   readr::write_csv(
     unmeasured_confounding_sensitivity$summary,
-    "outputs/diagnostics/unmeasured_confounding/summary.csv"
+    file.path(output_dir, "diagnostics/unmeasured_confounding/summary.csv")
   )
   readr::write_csv(
     unmeasured_confounding_sensitivity$diagnostics,
-    "outputs/diagnostics/unmeasured_confounding/diagnostics.csv"
+    file.path(output_dir, "diagnostics/unmeasured_confounding/diagnostics.csv")
   )
 }
 ```
@@ -776,7 +813,7 @@ unmeasured_confounding_prr_plot <- plot_proxy_sensitivity_prrs(
 )
 
 ggplot2::ggsave(
-  "outputs/diagnostics/unmeasured_confounding/prr_sensitivity.png",
+  file.path(output_dir, "diagnostics/unmeasured_confounding/prr_sensitivity.png"),
   unmeasured_confounding_prr_plot,
   width = 9,
   height = 6.5,
@@ -804,4 +841,32 @@ unmeasured_confounding_sensitivity$diagnostics |>
     ),
     caption = "Diagnostics for the unmeasured-confounding analysis"
   )
+```
+
+# Changes after protocol acceptance
+
+Following the imputation updates described in `study_1.qmd`, earlier results and rendered reports are preserved in `archive/pre_imputation_update_2026-12-06/`; ignored fitted-model caches are retained separately in `outputs/models/pre_imputation_update_2026-12-06/`. This workflow retains the original cache filenames under the selected configuration’s `output_dir`.
+
+## Reproducibility record
+
+The Quarto execution seed is `20260322`. Imputation and model-fitting routines use fixed seeds based on `20260322`; optional sandbox resampling uses `20260323`. Parallel chains and cross-validation folds use deterministic seed offsets or RNG streams.
+
+For the shared package lock and automatic restoration, see the [reproducibility record in `study_1.qmd`](study_1.qmd#reproducibility-record). The chunk below records versions for this render; R and Quarto must be installed separately.
+
+```{r}
+quarto_path <- Sys.which("quarto")
+if (nzchar(quarto_path)) {
+  quarto_version <- system2(
+    quarto_path,
+    "--version",
+    stdout = TRUE,
+    stderr = TRUE
+  )
+  cat("Quarto version:", paste(quarto_version, collapse = " "), "\n")
+} else {
+  cat("Quarto CLI: not found in PATH\n")
+}
+
+cat("RNG kind:", paste(RNGkind(), collapse = ", "), "\n\n")
+utils::sessionInfo()
 ```

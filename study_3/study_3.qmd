@@ -1,0 +1,259 @@
+---
+title: "Transporting SEED Effects to EHR Birth Cohorts"
+subtitle: "Study 3: prevalence trends and exposure-attributable fractions"
+author: "Amy Cochran"
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+editor: visual
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+# Purpose and status
+
+This document develops the estimands and reasoning for transporting causal
+relative-risk information from the SEED case-control study to linked EHR and
+birth-record data. The target is autism diagnosis prevalence by birth cohort,
+with outcomes assessed by age five. The EHR birth cohorts of primary interest
+are 2013–2020.
+
+This is an analysis rationale, not yet an executable analysis. No SEED or EHR
+data, fitted models, or protected information are included here.
+
+The central constraint is that the SEED model is fit to outcome-dependent
+case-control data. We transport its conditional relative-risk contrasts,
+estimated by conditional odds ratios, rather than treating its fitted
+case-control probabilities as population risks.
+
+# Data sources and notation
+
+Let $Y=1$ indicate autism diagnosis by age five. Let $\mathbf{X}$ denote the
+early-life exposures of interest, $Z$ the remaining adjustment covariates,
+$t$ the birth cohort, and $S=1$ indicate inclusion in the SEED analytic sample.
+For an individual exposure $X_j$, write $\mathbf{X}_{-j}$ for the other
+exposures.
+
+The SEED BART model estimates the outcome probability in the sampled data,
+$p_S(\mathbf{x},z) = \Pr(Y=1 \mid \mathbf{X}=\mathbf{x}, Z=z, S=1)$. The
+case-control sampling fraction changes these probabilities, so the raw
+predictions are not interpreted as EHR population risks.
+
+# Effects estimated in SEED
+
+For a fixed covariate profile, the causal relative risk for a contrast
+$x$ versus $x'$ is
+
+$$
+\operatorname{CRR}(x,x'\mid z)
+=
+\frac{\Pr(Y(x)=1\mid Z=z)}
+     {\Pr(Y(x')=1\mid Z=z)}.
+$$
+
+The SEED model estimates the corresponding conditional odds ratio:
+
+$$
+\operatorname{OR}_{\mathrm{SEED}}(x,x'\mid z)
+=
+\frac{p_S(x,z)/(1-p_S(x,z))}
+     {p_S(x',z)/(1-p_S(x',z))}.
+$$
+
+If selection into SEED is uniform within cases and controls, this odds ratio is
+invariant to the case-control sampling fractions. Under the rare-outcome
+approximation, it estimates the conditional relative risk. The causal
+interpretation additionally requires the exchangeability, consistency,
+positivity, and model assumptions described in the SEED protocol.
+
+## Contrasts carried over from SEED
+
+Exposure values defining the contrasts will be fixed using the SEED analysis,
+not recomputed from each EHR cohort. Examples include:
+
+- Continuous exposures compared at the SEED-defined 90th and 10th percentiles.
+- Categorical exposures compared with the SEED-defined reference category.
+- Joint scenarios that set several exposures together to their SEED-defined
+  lower-risk values.
+
+The direction and values used for a low-risk intervention must follow the
+prespecified SEED results. Examples of joint scenarios include younger
+maternal and paternal age, no gestational diabetes or hypertension, no
+anxiety or depression, and a joint profile setting all included exposures to
+their lower-risk values. Each one-at-a-time or joint scenario defines a
+separate intervention and a separate attributable fraction.
+
+# Transport assumption
+
+For EHR birth cohort $t$, we assume the conditional exposure odds-ratio
+surface estimated in SEED applies to EHR individuals with the same relevant
+covariate profile:
+
+$$
+\operatorname{OR}_{\mathrm{EHR},t}
+  (x,x'\mid z)
+=
+\operatorname{OR}_{\mathrm{SEED}}
+  (x,x'\mid z).
+$$
+
+This is an effect-transportability assumption, not a consequence of the
+case-control design. It assumes the conditional exposure effects do not
+change across the EHR birth cohorts after conditioning on relevant effect
+modifiers. Differences in measurement, covariate support, or effect
+modification may challenge this assumption.
+
+The exposure contrast remains fixed at its SEED-defined values. EHR
+individuals' observed covariate and exposure profiles are used to evaluate the
+transported conditional contrasts and to represent each birth cohort; they do
+not redefine the SEED contrast values.
+
+# Conditional attributable fractions and PAFs
+
+For exposure $j$, let $c_j$ be its fixed SEED-defined intervention value. For
+an individual with observed profile $(X_j,\mathbf{X}_{-j},Z)$, the
+conditional attributable fraction is
+
+$$
+\operatorname{CAF}_{ij,t}
+=
+1-
+\frac{
+  \Pr\{Y(X_j=c_j,\mathbf{X}_{-j})=1\mid Z\}
+}{
+  \Pr\{Y(\mathbf{X})=1\mid Z\}
+}.
+$$
+
+Let $\theta_{ij,t}$ be the SEED conditional odds ratio for the individual's
+observed exposure versus the intervention value $c_j$, holding
+$(\mathbf{X}_{-j},Z)$ fixed. Under the rare-outcome approximation,
+
+$$
+\operatorname{CAF}_{ij,t}
+\approx 1-\frac{1}{\theta_{ij,t}}.
+$$
+
+For each birth cohort, the population attributable fraction is the average
+CAF among cases:
+
+$$
+\operatorname{PAF}_{j,t}
+=
+\mathbb{E}\!\left[
+  \operatorname{CAF}_{ij,t}
+  \mid Y=1,\ \text{birth cohort}=t
+\right].
+$$
+
+This case-average identity is general; it is not specific to case-control
+sampling. In SEED, uniform sampling within outcome groups makes the sampled
+cases representative of population cases for this average. In EHR, the
+corresponding average is taken over cases in each birth cohort. For a joint
+intervention, use the CAF for that joint exposure profile and average it over
+cases in the same way.
+
+# Counterfactual prevalence and trends
+
+Let $\pi_t$ be the observed age-five autism prevalence for birth cohort $t$ in
+the target population. By the definition of PAF, the counterfactual
+prevalence under intervention $j$ is
+
+$$
+\pi^{\mathrm{cf},j}_t
+=
+\pi_t(1-\operatorname{PAF}_{j,t}).
+$$
+
+The difference between observed and counterfactual prevalence in cohort $t$
+is
+
+$$
+\pi_t-\pi^{\mathrm{cf},j}_t
+=
+\pi_t\operatorname{PAF}_{j,t}.
+$$
+
+For two cohorts $t_1$ and $t_2$, the change in this attributable prevalence is
+
+$$
+\begin{aligned}
+&(\pi_{t_2}-\pi_{t_1})
+-
+(\pi^{\mathrm{cf},j}_{t_2}-\pi^{\mathrm{cf},j}_{t_1}) \\
+&\qquad =
+\pi_{t_2}\operatorname{PAF}_{j,t_2}
+-
+\pi_{t_1}\operatorname{PAF}_{j,t_1}.
+\end{aligned}
+$$
+
+The planned display is the observed prevalence series and, for each
+intervention, its counterfactual prevalence series. The vertical gap at each
+cohort is the attributable prevalence; the change in that gap over time is a
+summary of the change in attributable prevalence. A PAF plot alone instead
+shows the attributable proportion, not the absolute prevalence burden.
+
+The calculation can be repeated using EHR prevalence and national prevalence
+series. A national counterfactual curve ideally uses national cohort-specific
+PAFs. Applying an EHR-derived PAF to national prevalence is a sensitivity
+scenario that additionally assumes the PAF transports to the national
+population; transport of conditional odds ratios alone does not establish
+that assumption.
+
+# Time and diagnosis practices
+
+Birth cohort may affect diagnosis through screening, awareness, access to care,
+or other time-varying processes. Within a cohort, the intervention comparison
+holds that cohort's time and diagnostic environment fixed. The resulting PAF
+therefore concerns diagnosis prevalence under that cohort's actual
+diagnostic regime.
+
+Across cohorts, however, a change in diagnostic practices can change the
+baseline prevalence even if exposure distributions do not change. It may also
+alter the case mix or the exposure odds-ratio relationship. Consequently:
+
+- Stable conditional exposure odds ratios across cohorts are an assumption to
+  examine, not a guaranteed property.
+- The change in attributable prevalence is not automatically the amount of the
+  historical rise caused solely by changes in exposure distributions.
+- The analysis should distinguish counterfactual diagnosed-prevalence trends
+  under each cohort's actual diagnostic regime from trends that hold the
+  diagnostic regime fixed.
+
+# Scope and interpretation
+
+One-at-a-time PAFs describe separate interventions and can overlap because
+exposures may be correlated or interact. They should not be summed and
+presented as a decomposition of the total prevalence increase. A joint
+intervention has its own PAF; an additive allocation across exposures would
+require an explicitly chosen decomposition method.
+
+The prevalence-scaled counterfactual uses observed prevalence as its anchor.
+It estimates prevalence under an intervention relative to that observed
+cohort prevalence; it is not an independent prediction of the factual
+prevalence trend.
+
+# Implementation outline
+
+The planned analysis will:
+
+1. Load or otherwise access the SEED-fitted BART model and harmonized EHR
+   profiles in the approved environment.
+2. Apply each fixed SEED-defined one-at-a-time and joint intervention to EHR
+   cases, holding the other profile variables fixed.
+3. Use BART predictions to form observed-versus-intervention conditional odds
+   ratios and rare-outcome CAF approximations.
+4. Average CAFs over cases by birth cohort to estimate cohort-specific PAFs.
+5. Combine those PAFs with the corresponding EHR or national prevalence series
+   to obtain counterfactual prevalence and trend summaries.
+6. Propagate posterior uncertainty through the PAF, counterfactual prevalence,
+   and trend calculations.
+
+No executable analysis code is included yet. All analyses using EHR data and
+all model outputs will remain subject to the applicable privacy, access, and
+output-review requirements.

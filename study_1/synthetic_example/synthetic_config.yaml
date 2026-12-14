@@ -1,0 +1,55 @@
+# Synthetic SEED-like example; labels and records are simulated.
+# The input was generated from aggregate codebook summaries within outcome
+# groups. Its joint effects are not known causal effects.
+data_file: "synthetic_example/data/synthetic_seed_asd_data.csv"
+output_dir: "synthetic_example/outputs"
+
+# Early-life factors used as predictors in the one-at-a-time analyses.
+predictors:
+  - name: dr_agebir_mx
+    type: continuous
+  - name: dr_agebir_fx
+    type: continuous
+  - name: dr_gawks
+    type: continuous
+  - name: gest_dm_bin
+    type: categorical
+  - name: DR_PREGHTN
+    type: categorical
+
+# Available demographic and birth-history adjustment variables.
+covariates:
+  - name: dr_sex_cx
+    type: categorical
+  - name: dr_prevlb_br_3c
+    type: categorical
+  - name: dr_biredu_mx_5c
+    type: categorical
+  - name: dr_race_mx_5c
+    type: categorical
+
+outcome:
+  name: synthetic_asd_flag
+  type: categorical
+  reference: 0
+
+# These categorical variables use the explicit Missing factor level.
+missingness_indicators:
+  - dr_biredu_mx_5c
+  - dr_race_mx_5c
+
+# Demo-only assumed prevalence; not an estimate of population ASD prevalence.
+population_priors:
+  pY1: 0.10
+  pY0: 0.90
+
+predictor_labels:
+  dr_agebir_mx: "Synthetic maternal age at birth, years"
+  dr_agebir_fx: "Synthetic paternal age at birth, years"
+  dr_gawks: "Synthetic gestational age, weeks"
+  gest_dm_bin: "Synthetic gestational diabetes category"
+  DR_PREGHTN: "Synthetic pregnancy hypertension indicator"
+
+# Demo joint contrast for the current Study 1 report.
+joint_contrasts:
+  - [dr_agebir_mx, dr_agebir_fx, dr_gawks, gest_dm_bin, DR_PREGHTN]

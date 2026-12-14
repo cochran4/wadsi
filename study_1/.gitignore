@@ -1,0 +1,21 @@
+# Fitted proxy models are generated locally and can be large.
+/outputs/proxy/
+
+# Fitted models stay local for every configured run directory.
+/outputs/**/models/
+
+# Generated outputs for the optional synthetic example.
+/synthetic_example/outputs/
+
+# Local render state and intermediate documents.
+/.quarto/
+/*.rmarkdown
+/*.knit.md
+/outputs/*.log
+/outputs/*.pid
+/outputs/*.status.json
+
+# The unfinished proxy analysis remains local during development.
+/study_1_proxy.qmd
+/study_1_proxy.html
+/study_1_proxy_files/

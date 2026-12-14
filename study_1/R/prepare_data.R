@@ -2,17 +2,17 @@
 # coerce_variable_types.R
 #
 # Description:
-#   This function prepares an analytic dataset from a raw data frame (`raw_df`)
+#   This function prepares data for imputation from a raw data frame (`raw_df`)
 #   and a configuration object (`config`). It:
-#     1. Keeps only predictors, covariates, and the outcome.
+#     1. Keeps predictors, covariates, imputation-only variables, and the outcome.
 #     2. Coerces variables to the correct type (numeric or factor).
 #     3. Converts the outcome to 0/1 only if categorical (for modeling).
 #     4. Computes mean, SD, and an interpercentile range for continuous predictors.
 #     5. Returns both the processed dataset and summary statistics.
 #
 # Design choice:
-#   Categorical predictors and covariates are kept as factors to preserve
-#   labeling and ensure correct handling by R’s modeling functions. Only the
+#   Categorical predictors, covariates, and imputation-only variables use factors
+#   to preserve labeling and support R’s modeling functions. Only the
 #   outcome is binarized to 0/1 when needed for logistic or binary models.
 #
 # Inputs:
@@ -20,13 +20,14 @@
 #   - config:   A list with:
 #       * predictors: list of lists with elements 'name' and 'type'
 #       * covariates: list of lists with elements 'name' and 'type'
+#       * imputation_only: optional list of lists with elements 'name' and 'type'
 #       * outcome: list with elements 'name', 'type', and 'reference' (if categorical)
 #   - lower_prob: lower percentile for interpercentile range (default 0.10)
 #   - upper_prob: upper percentile for interpercentile range (default 0.90)
 #
 # Output:
 #   A list containing:
-#       * coerced_df: coerced analytic dataset
+#       * coerced_df: coerced dataset including imputation-only variables
 #       * predictor_stats_df: mean, SD, and interdecile range
 #
 # Example usage:
@@ -37,10 +38,11 @@
 # -----------------------------------------------------------------------------
 coerce_variable_types <- function(raw_df, config) {
 
-  # Variables used in the analysis
+  # Variables used in the analysis or imputation
   vars_to_keep <- c(
     vapply(config$predictors, `[[`, character(1), "name"),
     vapply(config$covariates, `[[`, character(1), "name"),
+    vapply(config$imputation_only, `[[`, character(1), "name"),
     config$outcome$name
   )
   
@@ -56,6 +58,10 @@ coerce_variable_types <- function(raw_df, config) {
     setNames(
       vapply(config$covariates, `[[`, character(1), "type"),
       vapply(config$covariates, `[[`, character(1), "name")
+    ),
+    setNames(
+      vapply(config$imputation_only, `[[`, character(1), "type"),
+      vapply(config$imputation_only, `[[`, character(1), "name")
     ),
     setNames(config$outcome$type, config$outcome$name)
   )
@@ -219,51 +225,63 @@ add_missingness_indicators <- function(coerced_df, config) {
 # impute_missing_data.R
 #
 # Description:
-#   Performs single imputation using the `mice` package. The outcome is removed
-#   before imputation and added back afterward, so only predictors and
-#   covariates are imputed.
+#   Performs single imputation using the `mice` package with predictors,
+#   covariates, imputation-only variables, and the outcome. Original outcome
+#   values are restored afterward so missing outcomes can be dropped later.
 #
 #   Designed to be used after adding missingness indicators.
 #
 # Inputs:
 #   - indicated_df: data frame after missingness handling
-#   - config: configuration list containing at least:
-#       * outcome: list with element 'name'
+#   - config: configuration list containing outcome$name
 #
 # Output:
-#   - imputed data frame with outcome reattached
+#   - imputed data frame including imputation-only variables and the outcome
 #
 # Notes:
 #   - Uses single imputation (m = 1).
 #   - Relies on `mice` default methods for each variable type.
+#   - Prints logged events and stops if imputation leaves missing values.
+#   - Restores original outcome missingness for the finalization step.
 #
 # -----------------------------------------------------------------------------
 
-impute_missing_data <- function(indicated_df, config) {
+impute_missing_data <- function(indicated_df, config, seed = 20260322L) {
 
   # Copy data
   imputed_df <- indicated_df
-  
-  # Grab outcome name
   outcome_name <- config$outcome$name
-  
-  # Remove outcome before imputation
-  outcome <- imputed_df[[outcome_name]]
-  imputed_df[[outcome_name]] <- NULL
+  original_outcome <- indicated_df[[outcome_name]]
   
   # If nothing is missing, return early
   if (!anyNA(imputed_df)) {
-    imputed_df[[outcome_name]] <- outcome
     return(imputed_df)
   }
   
   # Perform single imputation
-  mice_result <- mice::mice(imputed_df, m = 1, printFlag = FALSE)
+  mice_result <- mice::mice(
+    imputed_df,
+    m = 1,
+    printFlag = FALSE,
+    seed = seed
+  )
   imputed_df <- mice::complete(mice_result, 1)
+
+  # Show diagnostics even when notebook warnings and messages are suppressed
+  if (!is.null(mice_result$loggedEvents) && nrow(mice_result$loggedEvents) > 0L) {
+    cat("mice logged events:\n")
+    print(mice_result$loggedEvents)
+  }
+
+  # Do not pass incomplete imputations to downstream models
+  if (anyNA(imputed_df)) {
+    stop("Imputation left missing values. Review the data and any mice logged events.")
+  }
   
-  # Re-attach outcome
-  imputed_df[[outcome_name]] <- outcome
-  
+  # Keep the observed outcome, including its original missing values. Any
+  # outcome imputations used internally by mice are not analysis outcomes.
+  imputed_df[[outcome_name]] <- original_outcome
+
   # Return imputed data
   imputed_df
 }
@@ -272,16 +290,18 @@ impute_missing_data <- function(indicated_df, config) {
 # finalize_analytic_dataset.R
 #
 # Description:
-#   Prepares the final analytic dataset by removing rows with missing outcome
-#   values.
+#   Selects predictors, covariates, and the outcome for the analysis model,
+#   excluding imputation-only variables and dropping missing outcomes.
 #
 # Inputs:
 #   - imputed_df: data frame output from impute_missing_data()
 #   - config: configuration list containing at least:
+#       * predictors: list of lists with element 'name'
+#       * covariates: list of lists with element 'name'
 #       * outcome: list with element 'name'
 #
 # Output:
-#   - analytic data frame with non-missing outcomes
+#   - analytic data frame containing only analysis variables
 #
 # Example:
 #   analytic_df <- finalize_analytic_dataset(imputed_df, config)
@@ -290,24 +310,19 @@ impute_missing_data <- function(indicated_df, config) {
 # -----------------------------------------------------------------------------
 finalize_analytic_dataset <- function(imputed_df, config) {
 
-  # Copy data
-  analytic_df <- imputed_df
-  
-  # Drop rows with missing outcomes
+  # Keep only variables configured for the analysis model
+  analysis_vars <- c(
+    vapply(config$predictors, `[[`, character(1), "name"),
+    vapply(config$covariates, `[[`, character(1), "name"),
+    config$outcome$name
+  )
+
+  analytic_df <- imputed_df[, analysis_vars, drop = FALSE]
   outcome_name <- config$outcome$name
   n_missing <- sum(is.na(analytic_df[[outcome_name]]))
-  
-  # Print number of rows with missing outcome
-  if (n_missing > 0) {
-    analytic_df <- analytic_df[!is.na(analytic_df[[outcome_name]]), ]
-    cat(sprintf(
-      "Dropped %d row%s with missing outcome (%s).\n",
-      n_missing,
-      ifelse(n_missing == 1, "", "s"),
-      outcome_name
-    ))
+  if (n_missing > 0L) {
+    analytic_df <- analytic_df[!is.na(analytic_df[[outcome_name]]), , drop = FALSE]
+    cat(sprintf("Dropped %d rows with missing outcome (%s).\n", n_missing, outcome_name))
   }
-  
-  # ---- Return final dataset and updated config ----
   analytic_df
 }

@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.8.27">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Amy Cochran">
+
+<title>Transporting SEED Effects to EHR Birth Cohorts</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="study_3_files/libs/clipboard/clipboard.min.js"></script>
+<script src="study_3_files/libs/quarto-html/quarto.js" type="module"></script>
+<script src="study_3_files/libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="study_3_files/libs/quarto-html/axe/axe-check.js" type="module"></script>
+<script src="study_3_files/libs/quarto-html/popper.min.js"></script>
+<script src="study_3_files/libs/quarto-html/tippy.umd.min.js"></script>
+<script src="study_3_files/libs/quarto-html/anchor.min.js"></script>
+<link href="study_3_files/libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="study_3_files/libs/quarto-html/quarto-syntax-highlighting-ed96de9b727972fe78a7b5d16c58bf87.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="study_3_files/libs/bootstrap/bootstrap.min.js"></script>
+<link href="study_3_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="study_3_files/libs/bootstrap/bootstrap-a74871fe4945b66d259aafc266475145.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="quarto-light">
+
+<div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
+<div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+  <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#purpose-and-status" id="toc-purpose-and-status" class="nav-link active" data-scroll-target="#purpose-and-status">Purpose and status</a></li>
+  <li><a href="#data-sources-and-notation" id="toc-data-sources-and-notation" class="nav-link" data-scroll-target="#data-sources-and-notation">Data sources and notation</a></li>
+  <li><a href="#effects-estimated-in-seed" id="toc-effects-estimated-in-seed" class="nav-link" data-scroll-target="#effects-estimated-in-seed">Effects estimated in SEED</a>
+  <ul class="collapse">
+  <li><a href="#contrasts-carried-over-from-seed" id="toc-contrasts-carried-over-from-seed" class="nav-link" data-scroll-target="#contrasts-carried-over-from-seed">Contrasts carried over from SEED</a></li>
+  </ul></li>
+  <li><a href="#transport-assumption" id="toc-transport-assumption" class="nav-link" data-scroll-target="#transport-assumption">Transport assumption</a></li>
+  <li><a href="#conditional-attributable-fractions-and-pafs" id="toc-conditional-attributable-fractions-and-pafs" class="nav-link" data-scroll-target="#conditional-attributable-fractions-and-pafs">Conditional attributable fractions and PAFs</a></li>
+  <li><a href="#counterfactual-prevalence-and-trends" id="toc-counterfactual-prevalence-and-trends" class="nav-link" data-scroll-target="#counterfactual-prevalence-and-trends">Counterfactual prevalence and trends</a></li>
+  <li><a href="#time-and-diagnosis-practices" id="toc-time-and-diagnosis-practices" class="nav-link" data-scroll-target="#time-and-diagnosis-practices">Time and diagnosis practices</a></li>
+  <li><a href="#scope-and-interpretation" id="toc-scope-and-interpretation" class="nav-link" data-scroll-target="#scope-and-interpretation">Scope and interpretation</a></li>
+  <li><a href="#implementation-outline" id="toc-implementation-outline" class="nav-link" data-scroll-target="#implementation-outline">Implementation outline</a></li>
+  </ul>
+</nav>
+</div>
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Transporting SEED Effects to EHR Birth Cohorts</h1>
+<p class="subtitle lead">Study 3: prevalence trends and exposure-attributable fractions</p>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>Amy Cochran </p>
+          </div>
+  </div>
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="purpose-and-status" class="level1">
+<h1>Purpose and status</h1>
+<p>This document develops the estimands and reasoning for transporting causal relative-risk information from the SEED case-control study to linked EHR and birth-record data. The target is autism diagnosis prevalence by birth cohort, with outcomes assessed by age five. The EHR birth cohorts of primary interest are 2013–2020.</p>
+<p>This is an analysis rationale, not yet an executable analysis. No SEED or EHR data, fitted models, or protected information are included here.</p>
+<p>The central constraint is that the SEED model is fit to outcome-dependent case-control data. We transport its conditional relative-risk contrasts, estimated by conditional odds ratios, rather than treating its fitted case-control probabilities as population risks.</p>
+</section>
+<section id="data-sources-and-notation" class="level1">
+<h1>Data sources and notation</h1>
+<p>Let <span class="math inline">\(Y=1\)</span> indicate autism diagnosis by age five. Let <span class="math inline">\(\mathbf{X}\)</span> denote the early-life exposures of interest, <span class="math inline">\(Z\)</span> the remaining adjustment covariates, <span class="math inline">\(t\)</span> the birth cohort, and <span class="math inline">\(S=1\)</span> indicate inclusion in the SEED analytic sample. For an individual exposure <span class="math inline">\(X_j\)</span>, write <span class="math inline">\(\mathbf{X}_{-j}\)</span> for the other exposures.</p>
+<p>The SEED BART model estimates the outcome probability in the sampled data, <span class="math inline">\(p_S(\mathbf{x},z) = \Pr(Y=1 \mid \mathbf{X}=\mathbf{x}, Z=z, S=1)\)</span>. The case-control sampling fraction changes these probabilities, so the raw predictions are not interpreted as EHR population risks.</p>
+</section>
+<section id="effects-estimated-in-seed" class="level1">
+<h1>Effects estimated in SEED</h1>
+<p>For a fixed covariate profile, the causal relative risk for a contrast <span class="math inline">\(x\)</span> versus <span class="math inline">\(x'\)</span> is</p>
+<p><span class="math display">\[
+\operatorname{CRR}(x,x'\mid z)
+=
+\frac{\Pr(Y(x)=1\mid Z=z)}
+     {\Pr(Y(x')=1\mid Z=z)}.
+\]</span></p>
+<p>The SEED model estimates the corresponding conditional odds ratio:</p>
+<p><span class="math display">\[
+\operatorname{OR}_{\mathrm{SEED}}(x,x'\mid z)
+=
+\frac{p_S(x,z)/(1-p_S(x,z))}
+     {p_S(x',z)/(1-p_S(x',z))}.
+\]</span></p>
+<p>If selection into SEED is uniform within cases and controls, this odds ratio is invariant to the case-control sampling fractions. Under the rare-outcome approximation, it estimates the conditional relative risk. The causal interpretation additionally requires the exchangeability, consistency, positivity, and model assumptions described in the SEED protocol.</p>
+<section id="contrasts-carried-over-from-seed" class="level2">
+<h2 class="anchored" data-anchor-id="contrasts-carried-over-from-seed">Contrasts carried over from SEED</h2>
+<p>Exposure values defining the contrasts will be fixed using the SEED analysis, not recomputed from each EHR cohort. Examples include:</p>
+<ul>
+<li>Continuous exposures compared at the SEED-defined 90th and 10th percentiles.</li>
+<li>Categorical exposures compared with the SEED-defined reference category.</li>
+<li>Joint scenarios that set several exposures together to their SEED-defined lower-risk values.</li>
+</ul>
+<p>The direction and values used for a low-risk intervention must follow the prespecified SEED results. Examples of joint scenarios include younger maternal and paternal age, no gestational diabetes or hypertension, no anxiety or depression, and a joint profile setting all included exposures to their lower-risk values. Each one-at-a-time or joint scenario defines a separate intervention and a separate attributable fraction.</p>
+</section>
+</section>
+<section id="transport-assumption" class="level1">
+<h1>Transport assumption</h1>
+<p>For EHR birth cohort <span class="math inline">\(t\)</span>, we assume the conditional exposure odds-ratio surface estimated in SEED applies to EHR individuals with the same relevant covariate profile:</p>
+<p><span class="math display">\[
+\operatorname{OR}_{\mathrm{EHR},t}
+  (x,x'\mid z)
+=
+\operatorname{OR}_{\mathrm{SEED}}
+  (x,x'\mid z).
+\]</span></p>
+<p>This is an effect-transportability assumption, not a consequence of the case-control design. It assumes the conditional exposure effects do not change across the EHR birth cohorts after conditioning on relevant effect modifiers. Differences in measurement, covariate support, or effect modification may challenge this assumption.</p>
+<p>The exposure contrast remains fixed at its SEED-defined values. EHR individuals’ observed covariate and exposure profiles are used to evaluate the transported conditional contrasts and to represent each birth cohort; they do not redefine the SEED contrast values.</p>
+</section>
+<section id="conditional-attributable-fractions-and-pafs" class="level1">
+<h1>Conditional attributable fractions and PAFs</h1>
+<p>For exposure <span class="math inline">\(j\)</span>, let <span class="math inline">\(c_j\)</span> be its fixed SEED-defined intervention value. For an individual with observed profile <span class="math inline">\((X_j,\mathbf{X}_{-j},Z)\)</span>, the conditional attributable fraction is</p>
+<p><span class="math display">\[
+\operatorname{CAF}_{ij,t}
+=
+1-
+\frac{
+  \Pr\{Y(X_j=c_j,\mathbf{X}_{-j})=1\mid Z\}
+}{
+  \Pr\{Y(\mathbf{X})=1\mid Z\}
+}.
+\]</span></p>
+<p>Let <span class="math inline">\(\theta_{ij,t}\)</span> be the SEED conditional odds ratio for the individual’s observed exposure versus the intervention value <span class="math inline">\(c_j\)</span>, holding <span class="math inline">\((\mathbf{X}_{-j},Z)\)</span> fixed. Under the rare-outcome approximation,</p>
+<p><span class="math display">\[
+\operatorname{CAF}_{ij,t}
+\approx 1-\frac{1}{\theta_{ij,t}}.
+\]</span></p>
+<p>For each birth cohort, the population attributable fraction is the average CAF among cases:</p>
+<p><span class="math display">\[
+\operatorname{PAF}_{j,t}
+=
+\mathbb{E}\!\left[
+  \operatorname{CAF}_{ij,t}
+  \mid Y=1,\ \text{birth cohort}=t
+\right].
+\]</span></p>
+<p>This case-average identity is general; it is not specific to case-control sampling. In SEED, uniform sampling within outcome groups makes the sampled cases representative of population cases for this average. In EHR, the corresponding average is taken over cases in each birth cohort. For a joint intervention, use the CAF for that joint exposure profile and average it over cases in the same way.</p>
+</section>
+<section id="counterfactual-prevalence-and-trends" class="level1">
+<h1>Counterfactual prevalence and trends</h1>
+<p>Let <span class="math inline">\(\pi_t\)</span> be the observed age-five autism prevalence for birth cohort <span class="math inline">\(t\)</span> in the target population. By the definition of PAF, the counterfactual prevalence under intervention <span class="math inline">\(j\)</span> is</p>
+<p><span class="math display">\[
+\pi^{\mathrm{cf},j}_t
+=
+\pi_t(1-\operatorname{PAF}_{j,t}).
+\]</span></p>
+<p>The difference between observed and counterfactual prevalence in cohort <span class="math inline">\(t\)</span> is</p>
+<p><span class="math display">\[
+\pi_t-\pi^{\mathrm{cf},j}_t
+=
+\pi_t\operatorname{PAF}_{j,t}.
+\]</span></p>
+<p>For two cohorts <span class="math inline">\(t_1\)</span> and <span class="math inline">\(t_2\)</span>, the change in this attributable prevalence is</p>
+<p><span class="math display">\[
+\begin{aligned}
+&amp;(\pi_{t_2}-\pi_{t_1})
+-
+(\pi^{\mathrm{cf},j}_{t_2}-\pi^{\mathrm{cf},j}_{t_1}) \\
+&amp;\qquad =
+\pi_{t_2}\operatorname{PAF}_{j,t_2}
+-
+\pi_{t_1}\operatorname{PAF}_{j,t_1}.
+\end{aligned}
+\]</span></p>
+<p>The planned display is the observed prevalence series and, for each intervention, its counterfactual prevalence series. The vertical gap at each cohort is the attributable prevalence; the change in that gap over time is a summary of the change in attributable prevalence. A PAF plot alone instead shows the attributable proportion, not the absolute prevalence burden.</p>
+<p>The calculation can be repeated using EHR prevalence and national prevalence series. A national counterfactual curve ideally uses national cohort-specific PAFs. Applying an EHR-derived PAF to national prevalence is a sensitivity scenario that additionally assumes the PAF transports to the national population; transport of conditional odds ratios alone does not establish that assumption.</p>
+</section>
+<section id="time-and-diagnosis-practices" class="level1">
+<h1>Time and diagnosis practices</h1>
+<p>Birth cohort may affect diagnosis through screening, awareness, access to care, or other time-varying processes. Within a cohort, the intervention comparison holds that cohort’s time and diagnostic environment fixed. The resulting PAF therefore concerns diagnosis prevalence under that cohort’s actual diagnostic regime.</p>
+<p>Across cohorts, however, a change in diagnostic practices can change the baseline prevalence even if exposure distributions do not change. It may also alter the case mix or the exposure odds-ratio relationship. Consequently:</p>
+<ul>
+<li>Stable conditional exposure odds ratios across cohorts are an assumption to examine, not a guaranteed property.</li>
+<li>The change in attributable prevalence is not automatically the amount of the historical rise caused solely by changes in exposure distributions.</li>
+<li>The analysis should distinguish counterfactual diagnosed-prevalence trends under each cohort’s actual diagnostic regime from trends that hold the diagnostic regime fixed.</li>
+</ul>
+</section>
+<section id="scope-and-interpretation" class="level1">
+<h1>Scope and interpretation</h1>
+<p>One-at-a-time PAFs describe separate interventions and can overlap because exposures may be correlated or interact. They should not be summed and presented as a decomposition of the total prevalence increase. A joint intervention has its own PAF; an additive allocation across exposures would require an explicitly chosen decomposition method.</p>
+<p>The prevalence-scaled counterfactual uses observed prevalence as its anchor. It estimates prevalence under an intervention relative to that observed cohort prevalence; it is not an independent prediction of the factual prevalence trend.</p>
+</section>
+<section id="implementation-outline" class="level1">
+<h1>Implementation outline</h1>
+<p>The planned analysis will:</p>
+<ol type="1">
+<li>Load or otherwise access the SEED-fitted BART model and harmonized EHR profiles in the approved environment.</li>
+<li>Apply each fixed SEED-defined one-at-a-time and joint intervention to EHR cases, holding the other profile variables fixed.</li>
+<li>Use BART predictions to form observed-versus-intervention conditional odds ratios and rare-outcome CAF approximations.</li>
+<li>Average CAFs over cases by birth cohort to estimate cohort-specific PAFs.</li>
+<li>Combine those PAFs with the corresponding EHR or national prevalence series to obtain counterfactual prevalence and trend summaries.</li>
+<li>Propagate posterior uncertainty through the PAF, counterfactual prevalence, and trend calculations.</li>
+</ol>
+<p>No executable analysis code is included yet. All analyses using EHR data and all model outputs will remain subject to the applicable privacy, access, and output-review requirements.</p>
+</section>
+
+</main>
+<!-- /main column -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

@@ -1,6 +1,9 @@
 # Path to the raw dataset
 data_file: "../../data/data_pce.csv"
 
+# Path to the output directory for results and plots
+output_dir: "outputs"
+
 # Predictors (factors of interest)
 # These are the variables whose causal effects we estimate
 predictors:
@@ -25,6 +28,12 @@ covariates:
   - name: race                # Self-reported race
     type: categorical
 
+# Imputation-only variables
+# Used during imputation but excluded from the analysis model
+imputation_only:
+  - name: education
+    type: categorical
+
 # Outcome variable
 # Must be binary or continuous
 outcome:
@@ -40,7 +49,7 @@ missingness_indicators:
 # -------------------------------------------------------------------------
 # Population outcome probabilities
 #   These define Pr(Y=1) and Pr(Y=0) in the target population.
-#   They are used to construct likelihood ratio weights π(Z),
+#   They are used to construct likelihood ratio weights pi(Z),
 #   and may differ from the observed sample proportions.
 # -------------------------------------------------------------------------
 population_priors:

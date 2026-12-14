@@ -39,25 +39,27 @@ fit_probit_bart_comparison <- function(
   flexbart_data <- analytic_df
   flexbart_data[[outcome_var]] <- as.integer(y)
 
-  # Run the eight independent BART chains in parallel.
+  # Run the independent BART chains on socket workers for Windows support.
+  fit_bart_chains <- function() {
+    cl <- parallel::makePSOCKcluster(nchain)
+    on.exit(parallel::stopCluster(cl), add = TRUE)
+
+    parallel::parLapply(cl, seq_len(nchain), function(chain) {
+      set.seed(seed + chain - 1L)
+      BART::pbart(
+        x.train = design$matrix,
+        y.train = y,
+        nskip = nskip,
+        ndpost = ndpost,
+        keepevery = thin,
+        nkeeptreedraws = ndpost,
+        printevery = max(nskip + ndpost, 1L)
+      )
+    })
+  }
+
   bart_time <- system.time({
-    bart_fits <- parallel::mclapply(
-      seq_len(nchain),
-      function(chain) {
-        set.seed(seed + chain - 1L)
-        BART::pbart(
-          x.train = design$matrix,
-          y.train = y,
-          nskip = nskip,
-          ndpost = ndpost,
-          keepevery = thin,
-          nkeeptreedraws = ndpost,
-          printevery = max(nskip + ndpost, 1L)
-        )
-      },
-      mc.cores = nchain,
-      mc.set.seed = FALSE
-    )
+    bart_fits <- fit_bart_chains()
   })[["elapsed"]]
 
   failed_bart_chains <- which(vapply(
@@ -94,31 +96,33 @@ fit_probit_bart_comparison <- function(
     )
   })[["elapsed"]]
 
-  # flexBART runs chains sequentially within one fit, so run eight independent
-  # one-chain fits in parallel instead.
+  # flexBART runs chains sequentially within one fit, so run independent
+  # one-chain fits on socket workers instead.
+  fit_flexbart_chains <- function() {
+    cl <- parallel::makePSOCKcluster(nchain)
+    on.exit(parallel::stopCluster(cl), add = TRUE)
+
+    parallel::parLapply(cl, seq_len(nchain), function(chain) {
+      set.seed(seed + chain - 1L)
+      flexBART::flexBART(
+        formula = reformulate("bart(.)", response = outcome_var),
+        train_data = flexbart_data,
+        family = binomial(link = "probit"),
+        nest_v = FALSE,
+        nest_c = FALSE,
+        n.chains = 1L,
+        burn = nskip,
+        nd = ndpost,
+        thin = thin,
+        save_samples = FALSE,
+        save_trees = TRUE,
+        verbose = FALSE
+      )
+    })
+  }
+
   flexbart_time <- system.time({
-    flexbart_fits <- parallel::mclapply(
-      seq_len(nchain),
-      function(chain) {
-        set.seed(seed + chain - 1L)
-        flexBART::flexBART(
-          formula = reformulate("bart(.)", response = outcome_var),
-          train_data = flexbart_data,
-          family = binomial(link = "probit"),
-          nest_v = FALSE,
-          nest_c = FALSE,
-          n.chains = 1L,
-          burn = nskip,
-          nd = ndpost,
-          thin = thin,
-          save_samples = FALSE,
-          save_trees = TRUE,
-          verbose = FALSE
-        )
-      },
-      mc.cores = nchain,
-      mc.set.seed = FALSE
-    )
+    flexbart_fits <- fit_flexbart_chains()
   })[["elapsed"]]
 
   failed_flexbart_chains <- which(vapply(
