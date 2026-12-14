@@ -8,7 +8,7 @@
 
 <meta name="author" content="Amy Cochran">
 
-<title>Study 1 analysis workflow — NHANES pilot</title>
+<title>Study 1 analysis workflow</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -122,7 +122,7 @@ window.Quarto = {
   <li><a href="#coerce-data-type" id="toc-coerce-data-type" class="nav-link" data-scroll-target="#coerce-data-type">Coerce data type</a></li>
   <li><a href="#add-missingness-indicators" id="toc-add-missingness-indicators" class="nav-link" data-scroll-target="#add-missingness-indicators">Add missingness indicators</a></li>
   <li><a href="#impute-remaining-missingness" id="toc-impute-remaining-missingness" class="nav-link" data-scroll-target="#impute-remaining-missingness">Impute remaining missingness</a></li>
-  <li><a href="#remove-observations-with-missing-outcomes" id="toc-remove-observations-with-missing-outcomes" class="nav-link" data-scroll-target="#remove-observations-with-missing-outcomes">Remove observations with missing outcomes</a></li>
+  <li><a href="#remove-observations-with-missing-outcomes-and-select-analysis-variables" id="toc-remove-observations-with-missing-outcomes-and-select-analysis-variables" class="nav-link" data-scroll-target="#remove-observations-with-missing-outcomes-and-select-analysis-variables">Remove observations with missing outcomes and select analysis variables</a></li>
   <li><a href="#optional-sandbox-resampling" id="toc-optional-sandbox-resampling" class="nav-link" data-scroll-target="#optional-sandbox-resampling">Optional sandbox resampling</a></li>
   </ul></li>
   <li><a href="#model-building" id="toc-model-building" class="nav-link" data-scroll-target="#model-building">Model building</a></li>
@@ -134,6 +134,16 @@ window.Quarto = {
   <li><a href="#population-attributable-fraction" id="toc-population-attributable-fraction" class="nav-link" data-scroll-target="#population-attributable-fraction">Population attributable fraction</a></li>
   <li><a href="#importance-measures" id="toc-importance-measures" class="nav-link" data-scroll-target="#importance-measures">Importance measures</a></li>
   <li><a href="#population-shapley-decomposition" id="toc-population-shapley-decomposition" class="nav-link" data-scroll-target="#population-shapley-decomposition">Population Shapley decomposition</a></li>
+  </ul></li>
+  <li><a href="#changes-after-protocol-acceptance" id="toc-changes-after-protocol-acceptance" class="nav-link" data-scroll-target="#changes-after-protocol-acceptance">Changes after protocol acceptance</a>
+  <ul class="collapse">
+  <li><a href="#cab-motivated-interpretations-of-the-fitted-model" id="toc-cab-motivated-interpretations-of-the-fitted-model" class="nav-link" data-scroll-target="#cab-motivated-interpretations-of-the-fitted-model">CAB-motivated interpretations of the fitted model</a>
+  <ul class="collapse">
+  <li><a href="#questions-motivating-the-seed-contrasts" id="toc-questions-motivating-the-seed-contrasts" class="nav-link" data-scroll-target="#questions-motivating-the-seed-contrasts">Questions motivating the SEED contrasts</a></li>
+  <li><a href="#configured-joint-contrasts" id="toc-configured-joint-contrasts" class="nav-link" data-scroll-target="#configured-joint-contrasts">Configured joint contrasts</a></li>
+  </ul></li>
+  <li><a href="#imputation-workflow-december-6-2026" id="toc-imputation-workflow-december-6-2026" class="nav-link" data-scroll-target="#imputation-workflow-december-6-2026">Imputation workflow (December 6, 2026)</a></li>
+  <li><a href="#reproducibility-record" id="toc-reproducibility-record" class="nav-link" data-scroll-target="#reproducibility-record">Reproducibility record</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -169,8 +179,17 @@ window.Quarto = {
 <section id="introduction" class="level1">
 <h1>Introduction</h1>
 <div class="callout callout-style-default callout-important callout-titled">
-<div class="callout-header d-flex align-content-center"><div class="callout-icon-container"><i class="callout-icon"></i></div><div class="callout-title-container flex-fill">Pilot analysis</div></div>
-<div class="callout-body-container callout-body"><p>This rendered document currently uses public NHANES data with diabetes as the outcome to test the analysis workflow. It does not use SEED data and does not report results about autism. The scientific framing below anticipates the future SEED analysis.</p></div>
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Pilot analysis
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>This rendered document currently uses public NHANES data with diabetes as the outcome to test the analysis workflow. It does not use SEED data and does not report results about autism. The scientific framing below anticipates the future SEED analysis.</p>
+</div>
 </div>
 <p>We study how early-life factors influence the likelihood of autism using data from the Study to Explore Early Development (SEED). We proceed one factor at a time, which we denote by <span class="math inline">\(X\)</span>. The outcome, autism status, is denoted by <span class="math inline">\(Y\)</span>. The remaining early-life factors are denoted by <span class="math inline">\(Z\)</span> and include both the other predictors we care about and other variables that may confound the relationship For each choice in <span class="math inline">\(X\)</span>, we compare what happens when that factor changes, while holding fixed a common set of other early-life variables. For instance, when examining maternal age, we also adjust for paternal age and related perinatal factors that are related to maternal age and autism. Using the same adjustment set throughout keeps the comparisons consistent: every effect is defined within the same causal framework.</p>
 <p>Our goal is to make causal statements. Not just associations, but answers to questions like what would happen if a predictor were set to one value rather than another? We formalize this through two contrasts. The first is a <strong>conditional relative risk</strong>: for a given covariate profile <span class="math inline">\(Z=z\)</span>, how would the likelihood of autism change if we set the predictor to <span class="math inline">\(x\)</span> instead of <span class="math inline">\(x'\)</span>? The second is a <strong>population relative risk</strong>: how would the overall likelihood of autism change if we made that same shift for everyone?</p>
@@ -195,7 +214,7 @@ window.Quarto = {
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Load necessities</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">source</span>(<span class="st">"R/imports.R"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
-<p>We also fix a random seed so that all stochastic steps in the pipeline (imputation, resampling, and model fitting) are reproducible.</p>
+<p>We use fixed, step-specific random seeds for stochastic pipeline steps, including imputation, resampling, model fitting, and Shapley sampling, so results do not depend on prior RNG use.</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Set seed for reproducibility across the entire pipeline</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">20260322</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -211,7 +230,7 @@ window.Quarto = {
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Load data</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>raw_df <span class="ot">&lt;-</span> readr<span class="sc">::</span><span class="fu">read_csv</span>(config<span class="sc">$</span>data_file)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
-<p>We then extract the variables that define the analysis. The predictors are the early-life factors whose effects we study. The covariates are used to adjust for confounding. The outcome is the response of interest.</p>
+<p>We then extract the variables defined in the configuration. The predictors are the early-life factors whose effects we study. The covariates are used to adjust for confounding. Imputation-only variables provide additional information during imputation. The outcome is the response of interest.</p>
 <p>To check that everything has been read correctly, we summarize these variables in a table.</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Extract predictors</span></span>
@@ -222,28 +241,33 @@ window.Quarto = {
 <span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>covariates_df <span class="ot">&lt;-</span> dplyr<span class="sc">::</span><span class="fu">bind_rows</span>(config<span class="sc">$</span>covariates)</span>
 <span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>covariates_df<span class="sc">$</span>category <span class="ot">&lt;-</span> <span class="st">"Covariate"</span></span>
 <span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Extract outcome</span></span>
-<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>outcome_df <span class="ot">&lt;-</span> dplyr<span class="sc">::</span><span class="fu">bind_rows</span>(<span class="fu">list</span>(config<span class="sc">$</span>outcome))</span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>outcome_df<span class="sc">$</span>category <span class="ot">&lt;-</span> <span class="st">"Outcome"</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Extract imputation-only variables</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>imputation_only_df <span class="ot">&lt;-</span> dplyr<span class="sc">::</span><span class="fu">bind_rows</span>(config<span class="sc">$</span>imputation_only)</span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>imputation_only_df<span class="sc">$</span>category <span class="ot">&lt;-</span> <span class="fu">rep</span>(<span class="st">"Imputation only"</span>, <span class="fu">nrow</span>(imputation_only_df))</span>
 <span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a><span class="co"># Combine</span></span>
-<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>var_summary <span class="ot">&lt;-</span> dplyr<span class="sc">::</span><span class="fu">bind_rows</span>(</span>
-<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>  predictors_df,</span>
-<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>  covariates_df,</span>
-<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>  outcome_df</span>
-<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a><span class="co"># Rename and reorder</span></span>
-<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>var_summary <span class="ot">&lt;-</span> var_summary <span class="sc">|&gt;</span></span>
-<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">rename</span>(</span>
-<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>    <span class="at">Name =</span> name,</span>
-<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>    <span class="at">Type =</span> type,</span>
-<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>    <span class="at">Category =</span> category</span>
-<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
-<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">select</span>(Category, Name, Type)</span>
-<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a><span class="co"># Render</span></span>
-<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(var_summary, <span class="at">caption =</span> <span class="st">"Variables defined in the configuration files."</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a><span class="co"># Extract outcome</span></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>outcome_df <span class="ot">&lt;-</span> dplyr<span class="sc">::</span><span class="fu">bind_rows</span>(<span class="fu">list</span>(config<span class="sc">$</span>outcome))</span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>outcome_df<span class="sc">$</span>category <span class="ot">&lt;-</span> <span class="st">"Outcome"</span></span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a><span class="co"># Combine</span></span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>var_summary <span class="ot">&lt;-</span> dplyr<span class="sc">::</span><span class="fu">bind_rows</span>(</span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>  predictors_df,</span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>  covariates_df,</span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>  imputation_only_df,</span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>  outcome_df</span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a><span class="co"># Rename and reorder</span></span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>var_summary <span class="ot">&lt;-</span> var_summary <span class="sc">|&gt;</span></span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">rename</span>(</span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>    <span class="at">Name =</span> name,</span>
+<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>    <span class="at">Type =</span> type,</span>
+<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>    <span class="at">Category =</span> category</span>
+<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">select</span>(Category, Name, Type)</span>
+<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a><span class="co"># Render</span></span>
+<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(var_summary, <span class="at">caption =</span> <span class="st">"Variables defined in the configuration files."</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
 <table class="caption-top table table-sm table-striped small">
 <caption>Variables defined in the configuration files.</caption>
@@ -296,6 +320,11 @@ window.Quarto = {
 <td style="text-align: left;">categorical</td>
 </tr>
 <tr class="odd">
+<td style="text-align: left;">Imputation only</td>
+<td style="text-align: left;">education</td>
+<td style="text-align: left;">categorical</td>
+</tr>
+<tr class="even">
 <td style="text-align: left;">Outcome</td>
 <td style="text-align: left;">diabetes</td>
 <td style="text-align: left;">categorical</td>
@@ -309,7 +338,7 @@ window.Quarto = {
 <h1>Data preparation</h1>
 <section id="coerce-data-type" class="level2">
 <h2 class="anchored" data-anchor-id="coerce-data-type">Coerce data type</h2>
-<p>We now prepare the dataset for analysis. We begin by keeping only the variables named in the configuration: the predictors, the covariates, and the outcome. We then assign each variable its intended type (continuous or categorical) so the data match the analysis plan.</p>
+<p>We now prepare the dataset for imputation. We keep the predictors, covariates, imputation-only variables, and outcome named in the configuration. We then assign each variable its intended type (continuous or categorical).</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Prepare variables and coerce their data types</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>result <span class="ot">&lt;-</span> <span class="fu">coerce_variable_types</span>(raw_df,config)</span>
@@ -331,14 +360,14 @@ window.Quarto = {
  3rd Qu.:139.67                  3rd Qu.: 62.00   3rd Qu.:217.0              
  Max.   :218.67                  Max.   :187.00   Max.   :446.0              
  NA's   :868                     NA's   :752      NA's   :752                
-      age            sex          race         diabetes     
- Min.   :40.00   Female:2911   Black:1633   Min.   :0.0000  
- 1st Qu.:49.00   Male  :2840   Other:2208   1st Qu.:0.0000  
- Median :59.00                 White:1910   Median :0.0000  
- Mean   :58.21                              Mean   :0.2153  
- 3rd Qu.:66.00                              3rd Qu.:0.0000  
- Max.   :79.00                              Max.   :1.0000  
-                                            NA's   :210     </code></pre>
+      age            sex          race      education      diabetes     
+ Min.   :40.00   Female:2911   Black:1633   1   : 531   Min.   :0.0000  
+ 1st Qu.:49.00   Male  :2840   Other:2208   2   : 647   1st Qu.:0.0000  
+ Median :59.00                 White:1910   3   :1365   Median :0.0000  
+ Mean   :58.21                              4   :1788   Mean   :0.2153  
+ 3rd Qu.:66.00                              5   :1412   3rd Qu.:0.0000  
+ Max.   :79.00                              NA's:   8   Max.   :1.0000  
+                                                        NA's   :210     </code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Inspect per-predictor statistics</span></span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">"</span><span class="sc">\n</span><span class="st">--- Continuous Predictor Summary ---</span><span class="sc">\n</span><span class="st">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -376,20 +405,20 @@ window.Quarto = {
  3rd Qu.:139.67                  3rd Qu.: 62.00   3rd Qu.:217.0              
  Max.   :218.67                  Max.   :187.00   Max.   :446.0              
  NA's   :868                     NA's   :752      NA's   :752                
-      age            sex          race         diabetes     
- Min.   :40.00   Female:2911   Black:1633   Min.   :0.0000  
- 1st Qu.:49.00   Male  :2840   Other:2208   1st Qu.:0.0000  
- Median :59.00                 White:1910   Median :0.0000  
- Mean   :58.21                              Mean   :0.2153  
- 3rd Qu.:66.00                              3rd Qu.:0.0000  
- Max.   :79.00                              Max.   :1.0000  
-                                            NA's   :210     </code></pre>
+      age            sex          race      education      diabetes     
+ Min.   :40.00   Female:2911   Black:1633   1   : 531   Min.   :0.0000  
+ 1st Qu.:49.00   Male  :2840   Other:2208   2   : 647   1st Qu.:0.0000  
+ Median :59.00                 White:1910   3   :1365   Median :0.0000  
+ Mean   :58.21                              4   :1788   Mean   :0.2153  
+ 3rd Qu.:66.00                              5   :1412   3rd Qu.:0.0000  
+ Max.   :79.00                              NA's:   8   Max.   :1.0000  
+                                                        NA's   :210     </code></pre>
 </div>
 </div>
 </section>
 <section id="impute-remaining-missingness" class="level2">
 <h2 class="anchored" data-anchor-id="impute-remaining-missingness">Impute remaining missingness</h2>
-<p>After this step, some missing values may still remain. We fill these in using single imputation, producing a complete dataset for downstream analysis.</p>
+<p>After this step, some missing values may still remain. We use single imputation with <code>mice</code> (<code>m = 1</code>) and its default methods. The imputation dataset includes predictors, covariates, imputation-only variables, and the outcome. The original outcome values, including missing values, are restored after imputation; any temporary outcome imputations used internally by <code>mice</code> are not retained as analysis outcomes. Imputation-only variables can themselves be imputed when incomplete. Logged events are displayed, and the workflow stops if missing values remain.</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Single imputation using the mice function</span></span>
 <span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>imputed_df <span class="ot">&lt;-</span> <span class="fu">impute_missing_data</span>(indicated_df, final_config)</span>
@@ -398,27 +427,27 @@ window.Quarto = {
 <span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(imputed_df)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>      sbp         smoker_current     hdl_c           tot_chol     bp_treated
- Min.   : 76.33   0      :1529   Min.   :  5.00   Min.   : 71.0   0: 872    
- 1st Qu.:115.17   1      :1047   1st Qu.: 42.00   1st Qu.:161.0   1:4879    
- Median :126.33   Missing:3175   Median : 51.00   Median :188.0             
- Mean   :128.70                  Mean   : 53.79   Mean   :190.2             
- 3rd Qu.:139.67                  3rd Qu.: 62.00   3rd Qu.:216.0             
+ Min.   : 76.33   0      :1529   Min.   :  5.00   Min.   : 71.0   0: 996    
+ 1st Qu.:115.00   1      :1047   1st Qu.: 42.00   1st Qu.:162.0   1:4755    
+ Median :126.00   Missing:3175   Median : 51.00   Median :188.0             
+ Mean   :128.40                  Mean   : 53.73   Mean   :190.6             
+ 3rd Qu.:139.67                  3rd Qu.: 62.00   3rd Qu.:217.0             
  Max.   :218.67                  Max.   :187.00   Max.   :446.0             
                                                                             
-      age            sex          race         diabetes     
- Min.   :40.00   Female:2911   Black:1633   Min.   :0.0000  
- 1st Qu.:49.00   Male  :2840   Other:2208   1st Qu.:0.0000  
- Median :59.00                 White:1910   Median :0.0000  
- Mean   :58.21                              Mean   :0.2153  
- 3rd Qu.:66.00                              3rd Qu.:0.0000  
- Max.   :79.00                              Max.   :1.0000  
-                                            NA's   :210     </code></pre>
+      age            sex          race      education    diabetes     
+ Min.   :40.00   Female:2911   Black:1633   1: 533    Min.   :0.0000  
+ 1st Qu.:49.00   Male  :2840   Other:2208   2: 650    1st Qu.:0.0000  
+ Median :59.00                 White:1910   3:1365    Median :0.0000  
+ Mean   :58.21                              4:1789    Mean   :0.2153  
+ 3rd Qu.:66.00                              5:1414    3rd Qu.:0.0000  
+ Max.   :79.00                                        Max.   :1.0000  
+                                                      NA's   :210     </code></pre>
 </div>
 </div>
 </section>
-<section id="remove-observations-with-missing-outcomes" class="level2">
-<h2 class="anchored" data-anchor-id="remove-observations-with-missing-outcomes">Remove observations with missing outcomes</h2>
-<p>One final detail remains. If the outcome is missing, that observation cannot be used. So we remove rows with missing outcome values and take what remains as the analytic dataset for the analysis.</p>
+<section id="remove-observations-with-missing-outcomes-and-select-analysis-variables" class="level2">
+<h2 class="anchored" data-anchor-id="remove-observations-with-missing-outcomes-and-select-analysis-variables">Remove observations with missing outcomes and select analysis variables</h2>
+<p>We retain only the configured predictors, covariates, and outcome for the analysis model. Imputation-only variables are excluded at this stage. Records with missing outcomes are removed here, as in the original workflow.</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Finalize analytic dataset</span></span>
 <span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>analytic_df <span class="ot">&lt;-</span> <span class="fu">finalize_analytic_dataset</span>(imputed_df, final_config)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -429,11 +458,11 @@ window.Quarto = {
 <span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(analytic_df)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>      sbp         smoker_current     hdl_c           tot_chol     bp_treated
- Min.   : 76.33   0      :1471   Min.   :  5.00   Min.   : 71.0   0: 844    
- 1st Qu.:115.00   1      :1017   1st Qu.: 42.00   1st Qu.:161.0   1:4697    
- Median :126.33   Missing:3053   Median : 51.00   Median :188.0             
- Mean   :128.63                  Mean   : 53.83   Mean   :190.3             
- 3rd Qu.:139.67                  3rd Qu.: 62.00   3rd Qu.:216.0             
+ Min.   : 76.33   0      :1471   Min.   :  5.00   Min.   : 71.0   0: 969    
+ 1st Qu.:114.67   1      :1017   1st Qu.: 42.00   1st Qu.:162.0   1:4572    
+ Median :125.67   Missing:3053   Median : 51.00   Median :188.0             
+ Mean   :128.31                  Mean   : 53.77   Mean   :190.7             
+ 3rd Qu.:139.33                  3rd Qu.: 62.00   3rd Qu.:217.0             
  Max.   :218.67                  Max.   :187.00   Max.   :446.0             
       age            sex          race         diabetes     
  Min.   :40.00   Female:2820   Black:1566   Min.   :0.0000  
@@ -551,19 +580,21 @@ window.Quarto = {
 <span id="cb23-8"><a href="#cb23-8" aria-hidden="true" tabindex="-1"></a>  n_cases <span class="ot">&lt;-</span> <span class="dv">2027</span></span>
 <span id="cb23-9"><a href="#cb23-9" aria-hidden="true" tabindex="-1"></a>  n_controls <span class="ot">&lt;-</span> <span class="dv">2696</span></span>
 <span id="cb23-10"><a href="#cb23-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb23-11"><a href="#cb23-11" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Resample with replacement within outcome groups</span></span>
-<span id="cb23-12"><a href="#cb23-12" aria-hidden="true" tabindex="-1"></a>  analytic_df <span class="ot">&lt;-</span> dplyr<span class="sc">::</span><span class="fu">bind_rows</span>(</span>
-<span id="cb23-13"><a href="#cb23-13" aria-hidden="true" tabindex="-1"></a>    analytic_df <span class="sc">|&gt;</span></span>
-<span id="cb23-14"><a href="#cb23-14" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">filter</span>(.data[[final_config<span class="sc">$</span>outcome<span class="sc">$</span>name]] <span class="sc">==</span> <span class="dv">1</span>) <span class="sc">|&gt;</span></span>
-<span id="cb23-15"><a href="#cb23-15" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">slice_sample</span>(<span class="at">n =</span> n_cases, <span class="at">replace =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb23-16"><a href="#cb23-16" aria-hidden="true" tabindex="-1"></a>    analytic_df <span class="sc">|&gt;</span></span>
-<span id="cb23-17"><a href="#cb23-17" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">filter</span>(.data[[final_config<span class="sc">$</span>outcome<span class="sc">$</span>name]] <span class="sc">==</span> <span class="dv">0</span>) <span class="sc">|&gt;</span></span>
-<span id="cb23-18"><a href="#cb23-18" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">slice_sample</span>(<span class="at">n =</span> n_controls, <span class="at">replace =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb23-19"><a href="#cb23-19" aria-hidden="true" tabindex="-1"></a>  )</span>
-<span id="cb23-20"><a href="#cb23-20" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb23-21"><a href="#cb23-21" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Inform the user that sandbox resampling was applied</span></span>
-<span id="cb23-22"><a href="#cb23-22" aria-hidden="true" tabindex="-1"></a>  <span class="fu">message</span>(<span class="st">"Sandbox resampling applied."</span>)</span>
-<span id="cb23-23"><a href="#cb23-23" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb23-11"><a href="#cb23-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">set.seed</span>(<span class="dv">20260323</span>)</span>
+<span id="cb23-12"><a href="#cb23-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb23-13"><a href="#cb23-13" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Resample with replacement within outcome groups</span></span>
+<span id="cb23-14"><a href="#cb23-14" aria-hidden="true" tabindex="-1"></a>  analytic_df <span class="ot">&lt;-</span> dplyr<span class="sc">::</span><span class="fu">bind_rows</span>(</span>
+<span id="cb23-15"><a href="#cb23-15" aria-hidden="true" tabindex="-1"></a>    analytic_df <span class="sc">|&gt;</span></span>
+<span id="cb23-16"><a href="#cb23-16" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">filter</span>(.data[[final_config<span class="sc">$</span>outcome<span class="sc">$</span>name]] <span class="sc">==</span> <span class="dv">1</span>) <span class="sc">|&gt;</span></span>
+<span id="cb23-17"><a href="#cb23-17" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">slice_sample</span>(<span class="at">n =</span> n_cases, <span class="at">replace =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb23-18"><a href="#cb23-18" aria-hidden="true" tabindex="-1"></a>    analytic_df <span class="sc">|&gt;</span></span>
+<span id="cb23-19"><a href="#cb23-19" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">filter</span>(.data[[final_config<span class="sc">$</span>outcome<span class="sc">$</span>name]] <span class="sc">==</span> <span class="dv">0</span>) <span class="sc">|&gt;</span></span>
+<span id="cb23-20"><a href="#cb23-20" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">slice_sample</span>(<span class="at">n =</span> n_controls, <span class="at">replace =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb23-21"><a href="#cb23-21" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb23-22"><a href="#cb23-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb23-23"><a href="#cb23-23" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Inform the user that sandbox resampling was applied</span></span>
+<span id="cb23-24"><a href="#cb23-24" aria-hidden="true" tabindex="-1"></a>  <span class="fu">message</span>(<span class="st">"Sandbox resampling applied."</span>)</span>
+<span id="cb23-25"><a href="#cb23-25" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 </section>
 </section>
@@ -610,6 +641,7 @@ window.Quarto = {
 <span id="cb24-37"><a href="#cb24-37" aria-hidden="true" tabindex="-1"></a>  <span class="fu">saveRDS</span>(bart_fit, model_path)</span>
 <span id="cb24-38"><a href="#cb24-38" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
+<p>Reuse a saved fit only when the analytic data, variable definitions, and BART settings are unchanged.</p>
 <p>The model uses eight parallel chains with 30,000 burn-in iterations and 12,000 post-burn iterations per chain. Every twelfth post-burn draw is retained, giving 1,000 retained draws per chain and 8,000 retained draws overall.</p>
 <p>We assess the BART fit using two simple checks.</p>
 <p>First, we ask whether the model fitting procedure has stabilized. The algorithm produces many repeated draws of the fitted values. If these draws are wandering or drifting, then the fit is unreliable. We summarize these draws and check that they look stable over time, that successive draws are not too strongly dependent, and that independent runs of the algorithm agree with each other. Taken together, these checks tell us whether the fitting procedure has settled down.</p>
@@ -621,7 +653,7 @@ window.Quarto = {
 <span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">bart_fit =</span> bart_fit,</span>
 <span id="cb25-4"><a href="#cb25-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">analytic_df =</span> analytic_df,</span>
 <span id="cb25-5"><a href="#cb25-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">outcome_var =</span> final_config<span class="sc">$</span>outcome<span class="sc">$</span>name,</span>
-<span id="cb25-6"><a href="#cb25-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">save_path =</span> <span class="st">"outputs/diagnostics/software_comparison/dbarts_bart"</span>,</span>
+<span id="cb25-6"><a href="#cb25-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">save_path =</span> <span class="st">"outputs/diagnostics/reference"</span>,</span>
 <span id="cb25-7"><a href="#cb25-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">nchain =</span> nchain,</span>
 <span id="cb25-8"><a href="#cb25-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">ndpost =</span> ndpost</span>
 <span id="cb25-9"><a href="#cb25-9" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -737,55 +769,62 @@ window.Quarto = {
 <span id="cb30-35"><a href="#cb30-35" aria-hidden="true" tabindex="-1"></a>}</span>
 <span id="cb30-36"><a href="#cb30-36" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb30-37"><a href="#cb30-37" aria-hidden="true" tabindex="-1"></a><span class="co"># Clean continuous contrasts using 90th and 10th percentiles from predictor_stats_df</span></span>
-<span id="cb30-38"><a href="#cb30-38" aria-hidden="true" tabindex="-1"></a>clean_continuous_contrast <span class="ot">&lt;-</span> <span class="cf">function</span>(contrast, <span class="at">q10 =</span> <span class="cn">NA_real_</span>, <span class="at">q90 =</span> <span class="cn">NA_real_</span>) {</span>
-<span id="cb30-39"><a href="#cb30-39" aria-hidden="true" tabindex="-1"></a>      <span class="co">#  Show the implied low/high values</span></span>
-<span id="cb30-40"><a href="#cb30-40" aria-hidden="true" tabindex="-1"></a>      low  <span class="ot">&lt;-</span> <span class="fu">round</span>(q10)</span>
-<span id="cb30-41"><a href="#cb30-41" aria-hidden="true" tabindex="-1"></a>      high <span class="ot">&lt;-</span> <span class="fu">round</span>(q90)</span>
-<span id="cb30-42"><a href="#cb30-42" aria-hidden="true" tabindex="-1"></a>      <span class="fu">return</span>(<span class="fu">paste0</span>(high, <span class="st">" vs "</span>, low))</span>
-<span id="cb30-43"><a href="#cb30-43" aria-hidden="true" tabindex="-1"></a>  }</span>
-<span id="cb30-44"><a href="#cb30-44" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb30-45"><a href="#cb30-45" aria-hidden="true" tabindex="-1"></a>irr_results<span class="sc">$</span>weighted_summary <span class="sc">|&gt;</span></span>
-<span id="cb30-46"><a href="#cb30-46" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">left_join</span>(</span>
-<span id="cb30-47"><a href="#cb30-47" aria-hidden="true" tabindex="-1"></a>    predictor_type_df,</span>
-<span id="cb30-48"><a href="#cb30-48" aria-hidden="true" tabindex="-1"></a>    <span class="at">by =</span> <span class="fu">c</span>(<span class="st">"predictor"</span> <span class="ot">=</span> <span class="st">"predictor_raw"</span>)</span>
-<span id="cb30-49"><a href="#cb30-49" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
-<span id="cb30-50"><a href="#cb30-50" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">left_join</span>(</span>
-<span id="cb30-51"><a href="#cb30-51" aria-hidden="true" tabindex="-1"></a>    predictor_stats_df <span class="sc">|&gt;</span> dplyr<span class="sc">::</span><span class="fu">select</span>(predictor, q10, q90),</span>
-<span id="cb30-52"><a href="#cb30-52" aria-hidden="true" tabindex="-1"></a>    <span class="at">by =</span> <span class="st">"predictor"</span></span>
-<span id="cb30-53"><a href="#cb30-53" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
-<span id="cb30-54"><a href="#cb30-54" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">left_join</span>(</span>
-<span id="cb30-55"><a href="#cb30-55" aria-hidden="true" tabindex="-1"></a>    binary_predictors,</span>
-<span id="cb30-56"><a href="#cb30-56" aria-hidden="true" tabindex="-1"></a>    <span class="at">by =</span> <span class="st">"predictor"</span></span>
-<span id="cb30-57"><a href="#cb30-57" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
-<span id="cb30-58"><a href="#cb30-58" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">rowwise</span>() <span class="sc">|&gt;</span></span>
-<span id="cb30-59"><a href="#cb30-59" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">mutate</span>(</span>
-<span id="cb30-60"><a href="#cb30-60" aria-hidden="true" tabindex="-1"></a>    <span class="at">is_binary =</span> dplyr<span class="sc">::</span><span class="fu">coalesce</span>(is_binary, <span class="cn">FALSE</span>),</span>
-<span id="cb30-61"><a href="#cb30-61" aria-hidden="true" tabindex="-1"></a>    <span class="at">predictor =</span> dplyr<span class="sc">::</span><span class="fu">if_else</span>(</span>
-<span id="cb30-62"><a href="#cb30-62" aria-hidden="true" tabindex="-1"></a>      <span class="sc">!</span><span class="fu">is.null</span>(label_map) <span class="sc">&amp;</span> predictor <span class="sc">%in%</span> <span class="fu">names</span>(label_map),</span>
-<span id="cb30-63"><a href="#cb30-63" aria-hidden="true" tabindex="-1"></a>      <span class="fu">unname</span>(label_map[predictor]),</span>
-<span id="cb30-64"><a href="#cb30-64" aria-hidden="true" tabindex="-1"></a>      predictor</span>
-<span id="cb30-65"><a href="#cb30-65" aria-hidden="true" tabindex="-1"></a>    ),</span>
-<span id="cb30-66"><a href="#cb30-66" aria-hidden="true" tabindex="-1"></a>    <span class="at">contrast =</span> dplyr<span class="sc">::</span><span class="fu">case_when</span>(</span>
-<span id="cb30-67"><a href="#cb30-67" aria-hidden="true" tabindex="-1"></a>      type <span class="sc">==</span> <span class="st">"continuous"</span> <span class="sc">~</span> <span class="fu">clean_continuous_contrast</span>(contrast, q10, q90),</span>
-<span id="cb30-68"><a href="#cb30-68" aria-hidden="true" tabindex="-1"></a>      <span class="cn">TRUE</span> <span class="sc">~</span> <span class="fu">clean_categorical_contrast</span>(contrast, is_binary)</span>
-<span id="cb30-69"><a href="#cb30-69" aria-hidden="true" tabindex="-1"></a>    ),</span>
-<span id="cb30-70"><a href="#cb30-70" aria-hidden="true" tabindex="-1"></a>    <span class="at">posterior_median =</span> <span class="fu">round</span>(posterior_median, <span class="dv">2</span>),</span>
-<span id="cb30-71"><a href="#cb30-71" aria-hidden="true" tabindex="-1"></a>    <span class="at">ci_lower =</span> <span class="fu">round</span>(ci_lower, <span class="dv">2</span>),</span>
-<span id="cb30-72"><a href="#cb30-72" aria-hidden="true" tabindex="-1"></a>    <span class="at">ci_upper =</span> <span class="fu">round</span>(ci_upper, <span class="dv">2</span>)</span>
-<span id="cb30-73"><a href="#cb30-73" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
-<span id="cb30-74"><a href="#cb30-74" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">ungroup</span>() <span class="sc">|&gt;</span></span>
-<span id="cb30-75"><a href="#cb30-75" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">select</span>(predictor, contrast, posterior_median, ci_lower, ci_upper) <span class="sc">|&gt;</span></span>
-<span id="cb30-76"><a href="#cb30-76" aria-hidden="true" tabindex="-1"></a>  <span class="fu">kable</span>(</span>
-<span id="cb30-77"><a href="#cb30-77" aria-hidden="true" tabindex="-1"></a>    <span class="at">caption =</span> <span class="st">"Posterior median and 95% credible interval for population relative risks"</span>,</span>
-<span id="cb30-78"><a href="#cb30-78" aria-hidden="true" tabindex="-1"></a>    <span class="at">col.names =</span> <span class="fu">c</span>(<span class="st">"Predictor"</span>, <span class="st">"Contrast"</span>, <span class="st">"Posterior Median"</span>, <span class="st">"95% CI Lower"</span>, <span class="st">"95% CI Upper"</span>),</span>
-<span id="cb30-79"><a href="#cb30-79" aria-hidden="true" tabindex="-1"></a>    <span class="at">align =</span> <span class="st">"lcccc"</span>,</span>
-<span id="cb30-80"><a href="#cb30-80" aria-hidden="true" tabindex="-1"></a>    <span class="at">booktabs =</span> <span class="cn">TRUE</span></span>
-<span id="cb30-81"><a href="#cb30-81" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
-<span id="cb30-82"><a href="#cb30-82" aria-hidden="true" tabindex="-1"></a>  <span class="fu">kable_styling</span>(</span>
-<span id="cb30-83"><a href="#cb30-83" aria-hidden="true" tabindex="-1"></a>    <span class="at">full_width =</span> <span class="cn">FALSE</span>,</span>
-<span id="cb30-84"><a href="#cb30-84" aria-hidden="true" tabindex="-1"></a>    <span class="at">position =</span> <span class="st">"center"</span>,</span>
-<span id="cb30-85"><a href="#cb30-85" aria-hidden="true" tabindex="-1"></a>    <span class="at">bootstrap_options =</span> <span class="fu">c</span>(<span class="st">"striped"</span>, <span class="st">"hover"</span>)</span>
-<span id="cb30-86"><a href="#cb30-86" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb30-38"><a href="#cb30-38" aria-hidden="true" tabindex="-1"></a>clean_continuous_contrast <span class="ot">&lt;-</span> <span class="cf">function</span>(contrast, <span class="at">q10 =</span> <span class="cn">NA_real_</span>, <span class="at">q90 =</span> <span class="cn">NA_real_</span>,</span>
+<span id="cb30-39"><a href="#cb30-39" aria-hidden="true" tabindex="-1"></a>                                        <span class="at">predictor =</span> <span class="st">""</span>) {</span>
+<span id="cb30-40"><a href="#cb30-40" aria-hidden="true" tabindex="-1"></a>      <span class="co"># Show two decimals for polygenic risk; keep other labels as integers.</span></span>
+<span id="cb30-41"><a href="#cb30-41" aria-hidden="true" tabindex="-1"></a>      is_polygenic <span class="ot">&lt;-</span> <span class="fu">grepl</span>(<span class="st">"polygenic|^(prs|pgs)$"</span>, predictor, <span class="at">ignore.case =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb30-42"><a href="#cb30-42" aria-hidden="true" tabindex="-1"></a>      <span class="cf">if</span> (is_polygenic) {</span>
+<span id="cb30-43"><a href="#cb30-43" aria-hidden="true" tabindex="-1"></a>        low  <span class="ot">&lt;-</span> <span class="fu">sprintf</span>(<span class="st">"%.2f"</span>, q10)</span>
+<span id="cb30-44"><a href="#cb30-44" aria-hidden="true" tabindex="-1"></a>        high <span class="ot">&lt;-</span> <span class="fu">sprintf</span>(<span class="st">"%.2f"</span>, q90)</span>
+<span id="cb30-45"><a href="#cb30-45" aria-hidden="true" tabindex="-1"></a>      } <span class="cf">else</span> {</span>
+<span id="cb30-46"><a href="#cb30-46" aria-hidden="true" tabindex="-1"></a>        low  <span class="ot">&lt;-</span> <span class="fu">round</span>(q10)</span>
+<span id="cb30-47"><a href="#cb30-47" aria-hidden="true" tabindex="-1"></a>        high <span class="ot">&lt;-</span> <span class="fu">round</span>(q90)</span>
+<span id="cb30-48"><a href="#cb30-48" aria-hidden="true" tabindex="-1"></a>      }</span>
+<span id="cb30-49"><a href="#cb30-49" aria-hidden="true" tabindex="-1"></a>      <span class="fu">return</span>(<span class="fu">paste0</span>(high, <span class="st">" vs "</span>, low))</span>
+<span id="cb30-50"><a href="#cb30-50" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb30-51"><a href="#cb30-51" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb30-52"><a href="#cb30-52" aria-hidden="true" tabindex="-1"></a>irr_results<span class="sc">$</span>weighted_summary <span class="sc">|&gt;</span></span>
+<span id="cb30-53"><a href="#cb30-53" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">left_join</span>(</span>
+<span id="cb30-54"><a href="#cb30-54" aria-hidden="true" tabindex="-1"></a>    predictor_type_df,</span>
+<span id="cb30-55"><a href="#cb30-55" aria-hidden="true" tabindex="-1"></a>    <span class="at">by =</span> <span class="fu">c</span>(<span class="st">"predictor"</span> <span class="ot">=</span> <span class="st">"predictor_raw"</span>)</span>
+<span id="cb30-56"><a href="#cb30-56" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb30-57"><a href="#cb30-57" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">left_join</span>(</span>
+<span id="cb30-58"><a href="#cb30-58" aria-hidden="true" tabindex="-1"></a>    predictor_stats_df <span class="sc">|&gt;</span> dplyr<span class="sc">::</span><span class="fu">select</span>(predictor, q10, q90),</span>
+<span id="cb30-59"><a href="#cb30-59" aria-hidden="true" tabindex="-1"></a>    <span class="at">by =</span> <span class="st">"predictor"</span></span>
+<span id="cb30-60"><a href="#cb30-60" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb30-61"><a href="#cb30-61" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">left_join</span>(</span>
+<span id="cb30-62"><a href="#cb30-62" aria-hidden="true" tabindex="-1"></a>    binary_predictors,</span>
+<span id="cb30-63"><a href="#cb30-63" aria-hidden="true" tabindex="-1"></a>    <span class="at">by =</span> <span class="st">"predictor"</span></span>
+<span id="cb30-64"><a href="#cb30-64" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb30-65"><a href="#cb30-65" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">rowwise</span>() <span class="sc">|&gt;</span></span>
+<span id="cb30-66"><a href="#cb30-66" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">mutate</span>(</span>
+<span id="cb30-67"><a href="#cb30-67" aria-hidden="true" tabindex="-1"></a>    <span class="at">is_binary =</span> dplyr<span class="sc">::</span><span class="fu">coalesce</span>(is_binary, <span class="cn">FALSE</span>),</span>
+<span id="cb30-68"><a href="#cb30-68" aria-hidden="true" tabindex="-1"></a>    <span class="at">predictor =</span> dplyr<span class="sc">::</span><span class="fu">if_else</span>(</span>
+<span id="cb30-69"><a href="#cb30-69" aria-hidden="true" tabindex="-1"></a>      <span class="sc">!</span><span class="fu">is.null</span>(label_map) <span class="sc">&amp;</span> predictor <span class="sc">%in%</span> <span class="fu">names</span>(label_map),</span>
+<span id="cb30-70"><a href="#cb30-70" aria-hidden="true" tabindex="-1"></a>      <span class="fu">unname</span>(label_map[predictor]),</span>
+<span id="cb30-71"><a href="#cb30-71" aria-hidden="true" tabindex="-1"></a>      predictor</span>
+<span id="cb30-72"><a href="#cb30-72" aria-hidden="true" tabindex="-1"></a>    ),</span>
+<span id="cb30-73"><a href="#cb30-73" aria-hidden="true" tabindex="-1"></a>    <span class="at">contrast =</span> dplyr<span class="sc">::</span><span class="fu">case_when</span>(</span>
+<span id="cb30-74"><a href="#cb30-74" aria-hidden="true" tabindex="-1"></a>      type <span class="sc">==</span> <span class="st">"continuous"</span> <span class="sc">~</span> <span class="fu">clean_continuous_contrast</span>(contrast, q10, q90, predictor),</span>
+<span id="cb30-75"><a href="#cb30-75" aria-hidden="true" tabindex="-1"></a>      <span class="cn">TRUE</span> <span class="sc">~</span> <span class="fu">clean_categorical_contrast</span>(contrast, is_binary)</span>
+<span id="cb30-76"><a href="#cb30-76" aria-hidden="true" tabindex="-1"></a>    ),</span>
+<span id="cb30-77"><a href="#cb30-77" aria-hidden="true" tabindex="-1"></a>    <span class="at">posterior_median =</span> <span class="fu">round</span>(posterior_median, <span class="dv">2</span>),</span>
+<span id="cb30-78"><a href="#cb30-78" aria-hidden="true" tabindex="-1"></a>    <span class="at">ci_lower =</span> <span class="fu">round</span>(ci_lower, <span class="dv">2</span>),</span>
+<span id="cb30-79"><a href="#cb30-79" aria-hidden="true" tabindex="-1"></a>    <span class="at">ci_upper =</span> <span class="fu">round</span>(ci_upper, <span class="dv">2</span>)</span>
+<span id="cb30-80"><a href="#cb30-80" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb30-81"><a href="#cb30-81" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">ungroup</span>() <span class="sc">|&gt;</span></span>
+<span id="cb30-82"><a href="#cb30-82" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">select</span>(predictor, contrast, posterior_median, ci_lower, ci_upper) <span class="sc">|&gt;</span></span>
+<span id="cb30-83"><a href="#cb30-83" aria-hidden="true" tabindex="-1"></a>  <span class="fu">kable</span>(</span>
+<span id="cb30-84"><a href="#cb30-84" aria-hidden="true" tabindex="-1"></a>    <span class="at">caption =</span> <span class="st">"Posterior median and 95% credible interval for population relative risks"</span>,</span>
+<span id="cb30-85"><a href="#cb30-85" aria-hidden="true" tabindex="-1"></a>    <span class="at">col.names =</span> <span class="fu">c</span>(<span class="st">"Predictor"</span>, <span class="st">"Contrast"</span>, <span class="st">"Posterior Median"</span>, <span class="st">"95% CI Lower"</span>, <span class="st">"95% CI Upper"</span>),</span>
+<span id="cb30-86"><a href="#cb30-86" aria-hidden="true" tabindex="-1"></a>    <span class="at">align =</span> <span class="st">"lcccc"</span>,</span>
+<span id="cb30-87"><a href="#cb30-87" aria-hidden="true" tabindex="-1"></a>    <span class="at">booktabs =</span> <span class="cn">TRUE</span></span>
+<span id="cb30-88"><a href="#cb30-88" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb30-89"><a href="#cb30-89" aria-hidden="true" tabindex="-1"></a>  <span class="fu">kable_styling</span>(</span>
+<span id="cb30-90"><a href="#cb30-90" aria-hidden="true" tabindex="-1"></a>    <span class="at">full_width =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb30-91"><a href="#cb30-91" aria-hidden="true" tabindex="-1"></a>    <span class="at">position =</span> <span class="st">"center"</span>,</span>
+<span id="cb30-92"><a href="#cb30-92" aria-hidden="true" tabindex="-1"></a>    <span class="at">bootstrap_options =</span> <span class="fu">c</span>(<span class="st">"striped"</span>, <span class="st">"hover"</span>)</span>
+<span id="cb30-93"><a href="#cb30-93" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
 <table class="table table-striped table-hover caption-top table-sm small">
 <caption>Posterior median and 95% credible interval for population relative risks</caption>
@@ -802,44 +841,44 @@ window.Quarto = {
 <tr class="odd">
 <td style="text-align: left;">Systolic blood pressure, mmHg</td>
 <td style="text-align: center;">154 vs 106</td>
-<td style="text-align: center;">1.40</td>
-<td style="text-align: center;">0.99</td>
-<td style="text-align: center;">2.04</td>
+<td style="text-align: center;">1.13</td>
+<td style="text-align: center;">0.69</td>
+<td style="text-align: center;">1.76</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">Current smoking</td>
 <td style="text-align: center;">Yes vs No</td>
-<td style="text-align: center;">0.96</td>
-<td style="text-align: center;">0.75</td>
-<td style="text-align: center;">1.26</td>
+<td style="text-align: center;">0.74</td>
+<td style="text-align: center;">0.56</td>
+<td style="text-align: center;">0.98</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">Current smoking</td>
 <td style="text-align: center;">Missing vs No</td>
-<td style="text-align: center;">0.82</td>
-<td style="text-align: center;">0.67</td>
+<td style="text-align: center;">0.78</td>
+<td style="text-align: center;">0.62</td>
 <td style="text-align: center;">1.00</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">HDL cholesterol, mg/dL</td>
 <td style="text-align: center;">75 vs 36</td>
-<td style="text-align: center;">0.34</td>
-<td style="text-align: center;">0.22</td>
-<td style="text-align: center;">0.49</td>
+<td style="text-align: center;">0.25</td>
+<td style="text-align: center;">0.16</td>
+<td style="text-align: center;">0.38</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">Total cholesterol, mg/dL</td>
 <td style="text-align: center;">244 vs 139</td>
-<td style="text-align: center;">0.31</td>
-<td style="text-align: center;">0.20</td>
-<td style="text-align: center;">0.50</td>
+<td style="text-align: center;">0.19</td>
+<td style="text-align: center;">0.11</td>
+<td style="text-align: center;">0.29</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">Blood pressure medication</td>
 <td style="text-align: center;">No vs Yes</td>
-<td style="text-align: center;">0.66</td>
 <td style="text-align: center;">0.51</td>
-<td style="text-align: center;">0.89</td>
+<td style="text-align: center;">0.38</td>
+<td style="text-align: center;">0.70</td>
 </tr>
 </tbody>
 </table>
@@ -989,9 +1028,9 @@ Table&nbsp;1: Posterior median and 95% credible interval for the population attr
 </thead>
 <tbody>
 <tr class="odd">
-<td style="text-align: center;">0.64</td>
-<td style="text-align: center;">0.37</td>
-<td style="text-align: center;">0.83</td>
+<td style="text-align: center;">0.86</td>
+<td style="text-align: center;">0.62</td>
+<td style="text-align: center;">0.95</td>
 </tr>
 </tbody>
 </table>
@@ -1014,8 +1053,9 @@ Table&nbsp;1: Posterior median and 95% credible interval for the population attr
 <span id="cb35-6"><a href="#cb35-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">n_individuals =</span> <span class="dv">200</span>,</span>
 <span id="cb35-7"><a href="#cb35-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">n_samples =</span> <span class="dv">50</span>,</span>
 <span id="cb35-8"><a href="#cb35-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">n_donors =</span> <span class="dv">50</span>,</span>
-<span id="cb35-9"><a href="#cb35-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">n_cores =</span> <span class="dv">6</span></span>
-<span id="cb35-10"><a href="#cb35-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb35-9"><a href="#cb35-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">n_cores =</span> <span class="dv">6</span>, <span class="co"># Socket workers support Windows and macOS</span></span>
+<span id="cb35-10"><a href="#cb35-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">seed =</span> <span class="dv">20260324</span>L</span>
+<span id="cb35-11"><a href="#cb35-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <p>Beeswarm plots visualize the Shapley values across observed profiles, showing how each predictor increases or decreases the conditional attributable fraction. Each point represents one profile-specific Shapley value for a given predictor, with color indicating the observed predictor value. The horizontal spread reflects heterogeneity in each predictor’s contribution across profiles. Positive values increase the CAF relative to the reference profile, while negative values decrease it.</p>
 <div class="cell">
@@ -1070,45 +1110,299 @@ Table&nbsp;1: Posterior median and 95% credible interval for the population attr
 <tr class="odd">
 <td style="text-align: left;">sbp</td>
 <td style="text-align: left;">sbp</td>
+<td style="text-align: center;">0.012</td>
+<td style="text-align: center;">0.000</td>
+<td style="text-align: center;">0.046</td>
+<td style="text-align: center;">71</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: center;">0.004</td>
+<td style="text-align: center;">-0.005</td>
+<td style="text-align: center;">0.026</td>
+<td style="text-align: center;">71</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">hdl_c</td>
+<td style="text-align: left;">hdl_c</td>
+<td style="text-align: center;">0.039</td>
+<td style="text-align: center;">0.011</td>
+<td style="text-align: center;">0.121</td>
+<td style="text-align: center;">71</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">tot_chol</td>
+<td style="text-align: left;">tot_chol</td>
+<td style="text-align: center;">0.032</td>
+<td style="text-align: center;">0.007</td>
+<td style="text-align: center;">0.104</td>
+<td style="text-align: center;">71</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">bp_treated</td>
+<td style="text-align: left;">bp_treated</td>
 <td style="text-align: center;">0.003</td>
 <td style="text-align: center;">-0.006</td>
-<td style="text-align: center;">0.017</td>
-<td style="text-align: center;">81</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: center;">0.002</td>
-<td style="text-align: center;">-0.013</td>
-<td style="text-align: center;">0.021</td>
-<td style="text-align: center;">81</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">hdl_c</td>
-<td style="text-align: left;">hdl_c</td>
-<td style="text-align: center;">0.047</td>
 <td style="text-align: center;">0.019</td>
-<td style="text-align: center;">0.098</td>
-<td style="text-align: center;">81</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">tot_chol</td>
-<td style="text-align: left;">tot_chol</td>
-<td style="text-align: center;">0.054</td>
-<td style="text-align: center;">0.022</td>
-<td style="text-align: center;">0.112</td>
-<td style="text-align: center;">81</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">bp_treated</td>
-<td style="text-align: left;">bp_treated</td>
-<td style="text-align: center;">0.014</td>
-<td style="text-align: center;">0.004</td>
-<td style="text-align: center;">0.032</td>
-<td style="text-align: center;">81</td>
+<td style="text-align: center;">71</td>
 </tr>
 </tbody>
 </table>
+</div>
+</div>
+</section>
+</section>
+<section id="changes-after-protocol-acceptance" class="level1">
+<h1>Changes after protocol acceptance</h1>
+<section id="cab-motivated-interpretations-of-the-fitted-model" class="level2">
+<h2 class="anchored" data-anchor-id="cab-motivated-interpretations-of-the-fitted-model">CAB-motivated interpretations of the fitted model</h2>
+<div class="callout callout-style-default callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Contrasts specified after protocol acceptance
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>The contrasts presented in this section were specified in response to Community Advisory Board (CAB) input after the protocol was accepted for publication. These particular comparisons were not specified in the accepted protocol. They use the same fitted model and do not change the model specification or replace the protocol-specified results.</p>
+</div>
+</div>
+<p>The CAB asked how factors “stack” together and how selected combinations compare with their absence. We address these questions through joint exposure contrasts, providing different ways to interpret the same fitted model.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb38"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Load the joint-contrast helper; reuse the model fitted above.</span></span>
+<span id="cb38-2"><a href="#cb38-2" aria-hidden="true" tabindex="-1"></a><span class="fu">source</span>(<span class="st">"R/joint_contrasts.R"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<section id="questions-motivating-the-seed-contrasts" class="level3">
+<h3 class="anchored" data-anchor-id="questions-motivating-the-seed-contrasts">Questions motivating the SEED contrasts</h3>
+<p>The CAB asked how factors “stack” when they occur together. We address this through joint comparisons for selected groups and for all nine predictors together. All predictors in a group are changed simultaneously; these are separate comparisons, not sequential additions.</p>
+<p>The SEED questions motivating these contrasts are:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Contrast</th>
+<th>Question</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Parental ages</td>
+<td>How does risk compare when both parents are older versus both younger?</td>
+</tr>
+<tr class="even">
+<td>Maternal mental health</td>
+<td>How does risk compare when both anxiety and depression are present versus neither?</td>
+</tr>
+<tr class="odd">
+<td>Pregnancy conditions</td>
+<td>How does risk compare when both gestational diabetes and maternal hypertension are present versus neither?</td>
+</tr>
+<tr class="even">
+<td>All predictors</td>
+<td>How does risk compare when all nine predictors are set together to their individually estimated higher-risk versus lower-risk settings?</td>
+</tr>
+</tbody>
+</table>
+<p>The predictor groups are defined in the analysis configuration. The results table reports the actual comparison and reference settings selected from the fitted model.</p>
+</section>
+<section id="configured-joint-contrasts" class="level3">
+<h3 class="anchored" data-anchor-id="configured-joint-contrasts">Configured joint contrasts</h3>
+<p>The groups of predictors varied together are listed in <code>config_1.yaml</code>, including a comparison involving all configured predictors.</p>
+<p>We reuse the fitted outcome model and the preceding population relative-risk calculation. For each predictor, the earlier population PRR posterior median determines the direction: settings are reversed when that median is below 1. The joint comparison therefore combines individually estimated higher-risk settings, and the reference combines individually estimated lower-risk settings. Variables outside each group retain their observed values.</p>
+<p>The table states every setting in the numerator and denominator. The intervals summarize posterior uncertainty conditional on the selected directions.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb39"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a>joint_rr_results <span class="ot">&lt;-</span> <span class="fu">compute_joint_relative_risks</span>(</span>
+<span id="cb39-2"><a href="#cb39-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">bart_fit =</span> bart_fit,</span>
+<span id="cb39-3"><a href="#cb39-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">analytic_df =</span> analytic_df,</span>
+<span id="cb39-4"><a href="#cb39-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">config =</span> final_config,</span>
+<span id="cb39-5"><a href="#cb39-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">prr_summary =</span> irr_results<span class="sc">$</span>weighted_summary,</span>
+<span id="cb39-6"><a href="#cb39-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">predictor_stats_df =</span> predictor_stats_df</span>
+<span id="cb39-7"><a href="#cb39-7" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb39-8"><a href="#cb39-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb39-9"><a href="#cb39-9" aria-hidden="true" tabindex="-1"></a>joint_rr_results<span class="sc">$</span>weighted_summary <span class="sc">|&gt;</span></span>
+<span id="cb39-10"><a href="#cb39-10" aria-hidden="true" tabindex="-1"></a>  knitr<span class="sc">::</span><span class="fu">kable</span>(</span>
+<span id="cb39-11"><a href="#cb39-11" aria-hidden="true" tabindex="-1"></a>    <span class="at">digits =</span> <span class="dv">3</span>,</span>
+<span id="cb39-12"><a href="#cb39-12" aria-hidden="true" tabindex="-1"></a>    <span class="at">col.names =</span> <span class="fu">c</span>(<span class="st">"Predictors varied together"</span>, <span class="st">"Comparison settings (numerator)"</span>,</span>
+<span id="cb39-13"><a href="#cb39-13" aria-hidden="true" tabindex="-1"></a>                  <span class="st">"Reference settings (denominator)"</span>, <span class="st">"Posterior mean"</span>,</span>
+<span id="cb39-14"><a href="#cb39-14" aria-hidden="true" tabindex="-1"></a>                  <span class="st">"Posterior median"</span>, <span class="st">"95% CrI lower"</span>, <span class="st">"95% CrI upper"</span>),</span>
+<span id="cb39-15"><a href="#cb39-15" aria-hidden="true" tabindex="-1"></a>    <span class="at">caption =</span> <span class="st">"Population relative risks: comparison settings versus reference settings"</span></span>
+<span id="cb39-16"><a href="#cb39-16" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb39-17"><a href="#cb39-17" aria-hidden="true" tabindex="-1"></a>  kableExtra<span class="sc">::</span><span class="fu">kable_styling</span>(<span class="at">full_width =</span> <span class="cn">FALSE</span>, <span class="at">position =</span> <span class="st">"center"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="table caption-top table-sm table-striped small">
+<caption>Population relative risks: comparison settings versus reference settings</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;" data-quarto-table-cell-role="th">Predictors varied together</th>
+<th style="text-align: left;" data-quarto-table-cell-role="th">Comparison settings (numerator)</th>
+<th style="text-align: left;" data-quarto-table-cell-role="th">Reference settings (denominator)</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Posterior mean</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Posterior median</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">95% CrI lower</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">95% CrI upper</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">sbp + tot_chol</td>
+<td style="text-align: left;">Systolic blood pressure, mmHg = 153.667; Total cholesterol, mg/dL = 139</td>
+<td style="text-align: left;">Systolic blood pressure, mmHg = 106.333; Total cholesterol, mg/dL = 244</td>
+<td style="text-align: right;">6.596</td>
+<td style="text-align: right;">6.196</td>
+<td style="text-align: right;">3.065</td>
+<td style="text-align: right;">12.429</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">smoker_current + bp_treated</td>
+<td style="text-align: left;">Current smoking = No [0]; Blood pressure medication = Yes [1]</td>
+<td style="text-align: left;">Current smoking = Yes [1]; Blood pressure medication = No [0]</td>
+<td style="text-align: right;">3.476</td>
+<td style="text-align: right;">3.381</td>
+<td style="text-align: right;">2.108</td>
+<td style="text-align: right;">5.446</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">sbp + tot_chol + smoker_current + bp_treated</td>
+<td style="text-align: left;">Systolic blood pressure, mmHg = 153.667; Total cholesterol, mg/dL = 139; Current smoking = No [0]; Blood pressure medication = Yes [1]</td>
+<td style="text-align: left;">Systolic blood pressure, mmHg = 106.333; Total cholesterol, mg/dL = 244; Current smoking = Yes [1]; Blood pressure medication = No [0]</td>
+<td style="text-align: right;">11.876</td>
+<td style="text-align: right;">10.518</td>
+<td style="text-align: right;">4.082</td>
+<td style="text-align: right;">27.591</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">sbp + smoker_current + hdl_c + tot_chol + bp_treated</td>
+<td style="text-align: left;">Systolic blood pressure, mmHg = 153.667; Current smoking = No [0]; HDL cholesterol, mg/dL = 36; Total cholesterol, mg/dL = 139; Blood pressure medication = Yes [1]</td>
+<td style="text-align: left;">Systolic blood pressure, mmHg = 106.333; Current smoking = Yes [1]; HDL cholesterol, mg/dL = 75; Total cholesterol, mg/dL = 244; Blood pressure medication = No [0]</td>
+<td style="text-align: right;">66.201</td>
+<td style="text-align: right;">53.217</td>
+<td style="text-align: right;">15.497</td>
+<td style="text-align: right;">193.393</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<p>The figure shows the same population contrasts in the same order as the table. Points are posterior medians, horizontal lines are 95% credible intervals, and the dashed line marks a relative risk of 1. The comparison and reference settings for each row are given explicitly in the table above.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb40"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a>joint_rr_plot <span class="ot">&lt;-</span> <span class="fu">plot_joint_relative_risks</span>(</span>
+<span id="cb40-2"><a href="#cb40-2" aria-hidden="true" tabindex="-1"></a>  joint_rr_results<span class="sc">$</span>weighted_summary,</span>
+<span id="cb40-3"><a href="#cb40-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">config =</span> final_config,</span>
+<span id="cb40-4"><a href="#cb40-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">save_path =</span> <span class="st">"outputs/joint_relative_risks.png"</span></span>
+<span id="cb40-5"><a href="#cb40-5" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb40-6"><a href="#cb40-6" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(joint_rr_plot)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div id="fig-cab-joint-prr" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-cab-joint-prr-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="study_1_files/figure-html/fig-cab-joint-prr-1.png" class="img-fluid figure-img" width="1056">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-cab-joint-prr-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;1: Population relative risks for the configured joint contrasts.
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+</section>
+</section>
+<section id="imputation-workflow-december-6-2026" class="level2">
+<h2 class="anchored" data-anchor-id="imputation-workflow-december-6-2026">Imputation workflow (December 6, 2026)</h2>
+<p>We revised the imputation workflow to support a common set of imputation variables across the planned primary and secondary models. Additional variables can be specified in the configuration under <code>imputation_only</code>, using the same name and type structure as predictors and covariates. These variables inform imputation but are excluded from the analysis model unless separately configured as predictors or covariates.</p>
+<p>The earlier implementation excluded the outcome from imputation and removed records with missing outcomes afterward. The revised implementation includes the outcome when imputing other variables, then restores the original outcome values and removes records with missing outcomes at the same finalization step as before. We continue to use single imputation (<code>m = 1</code>) with the default <code>mice</code> methods.</p>
+<p>In the public NHANES sandbox, education was added as an imputation-only variable to exercise this workflow. These changes can alter the analytic data and fitted results.</p>
+<p>Earlier results and rendered reports are preserved in <code>archive/pre_imputation_update_2026-12-06/</code>; ignored fitted-model caches are retained separately in <code>outputs/models/pre_imputation_update_2026-12-06/</code>. The revised workflow uses the original cache filenames and output locations.</p>
+</section>
+<section id="reproducibility-record" class="level2">
+<h2 class="anchored" data-anchor-id="reproducibility-record">Reproducibility record</h2>
+<p>The Quarto execution seed is <code>20260322</code>. Imputation and model-fitting routines use fixed seeds based on <code>20260322</code>; optional sandbox resampling uses <code>20260323</code>, and Shapley sampling uses <code>20260324</code>. Parallel chains, cross-validation folds, and Shapley workers use deterministic seed offsets or RNG streams.</p>
+<p>The Study 1 project uses <code>renv.lock</code> to pin R package versions for both reports. The Study 1 <code>.Rprofile</code> automatically runs <code>renv::restore()</code> when R starts in this project, so the locked packages are available before a report renders. The import script stops with a clear message if required packages are missing rather than installing unpinned versions. The record below captures the R/platform details, RNG kind, Quarto CLI version, and loaded R package versions for this render. R and Quarto themselves must be installed separately.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb41"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a>quarto_path <span class="ot">&lt;-</span> <span class="fu">Sys.which</span>(<span class="st">"quarto"</span>)</span>
+<span id="cb41-2"><a href="#cb41-2" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">nzchar</span>(quarto_path)) {</span>
+<span id="cb41-3"><a href="#cb41-3" aria-hidden="true" tabindex="-1"></a>  quarto_version <span class="ot">&lt;-</span> <span class="fu">system2</span>(</span>
+<span id="cb41-4"><a href="#cb41-4" aria-hidden="true" tabindex="-1"></a>    quarto_path,</span>
+<span id="cb41-5"><a href="#cb41-5" aria-hidden="true" tabindex="-1"></a>    <span class="st">"--version"</span>,</span>
+<span id="cb41-6"><a href="#cb41-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">stdout =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb41-7"><a href="#cb41-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">stderr =</span> <span class="cn">TRUE</span></span>
+<span id="cb41-8"><a href="#cb41-8" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb41-9"><a href="#cb41-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">cat</span>(<span class="st">"Quarto version:"</span>, <span class="fu">paste</span>(quarto_version, <span class="at">collapse =</span> <span class="st">" "</span>), <span class="st">"</span><span class="sc">\n</span><span class="st">"</span>)</span>
+<span id="cb41-10"><a href="#cb41-10" aria-hidden="true" tabindex="-1"></a>} <span class="cf">else</span> {</span>
+<span id="cb41-11"><a href="#cb41-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">cat</span>(<span class="st">"Quarto CLI: not found in PATH</span><span class="sc">\n</span><span class="st">"</span>)</span>
+<span id="cb41-12"><a href="#cb41-12" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Quarto version: 1.8.27 </code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb43"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">"RNG kind:"</span>, <span class="fu">paste</span>(<span class="fu">RNGkind</span>(), <span class="at">collapse =</span> <span class="st">", "</span>), <span class="st">"</span><span class="sc">\n\n</span><span class="st">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>RNG kind: Mersenne-Twister, Inversion, Rejection </code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb45"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a>utils<span class="sc">::</span><span class="fu">sessionInfo</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>R version 4.4.3 (2025-02-28)
+Platform: aarch64-apple-darwin20
+Running under: macOS Sequoia 15.7.7
+
+Matrix products: default
+BLAS:   /Library/Frameworks/R.framework/Versions/4.4-arm64/Resources/lib/libRblas.0.dylib 
+LAPACK: /Library/Frameworks/R.framework/Versions/4.4-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.0
+
+locale:
+[1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
+
+time zone: America/Chicago
+tzcode source: internal
+
+attached base packages:
+[1] grid      stats     graphics  grDevices datasets  utils     methods  
+[8] base     
+
+other attached packages:
+ [1] ggbeeswarm_0.7.3 iml_0.11.4       cowplot_1.1.3    patchwork_1.3.0 
+ [5] kableExtra_1.4.0 flextable_0.9.10 officer_0.7.1    knitr_1.50      
+ [9] mice_3.19.0      yaml_2.3.10      posterior_1.6.1  flexBART_2.0.3  
+[13] dbarts_0.9-32    BART_2.9.10      survival_3.8-3   nlme_3.1-167    
+[17] bartCause_1.0-9  lubridate_1.9.4  forcats_1.0.0    stringr_1.5.1   
+[21] dplyr_1.2.0      purrr_1.0.4      readr_2.2.0      tidyr_1.3.2     
+[25] tibble_3.3.1     ggplot2_4.0.2    tidyverse_2.0.0 
+
+loaded via a namespace (and not attached):
+ [1] Rdpack_2.6.3            rlang_1.3.0             magrittr_2.0.3         
+ [4] matrixStats_1.5.0       compiler_4.4.3          systemfonts_1.3.1      
+ [7] vctrs_0.7.2             crayon_1.5.3            pkgconfig_2.0.3        
+[10] shape_1.4.6.1           fastmap_1.2.0           backports_1.5.0        
+[13] labeling_0.4.3          rmarkdown_2.29          tzdb_0.5.0             
+[16] nloptr_2.2.1            ragg_1.3.3              bit_4.6.0              
+[19] xfun_0.52               glmnet_4.1-10           jomo_2.7-6             
+[22] jsonlite_2.0.0          uuid_1.2-1              pan_1.9                
+[25] broom_1.0.8             parallel_4.4.3          R6_2.6.1               
+[28] stringi_1.8.4           RColorBrewer_1.1-3      parallelly_1.42.0      
+[31] boot_1.3-31             rpart_4.1.24            Rcpp_1.0.14            
+[34] iterators_1.0.14        Metrics_0.1.4           timechange_0.3.0       
+[37] Matrix_1.7-3            splines_4.4.3           nnet_7.3-20            
+[40] tidyselect_1.2.1        rstudioapi_0.17.1       abind_1.4-8            
+[43] codetools_0.2-20        listenv_0.9.1           lattice_0.22-6         
+[46] withr_3.0.2             S7_0.2.1                askpass_1.2.1          
+[49] evaluate_1.0.3          future_1.34.0           zip_2.3.2              
+[52] xml2_1.3.8              pillar_1.10.1           tensorA_0.36.2.1       
+[55] checkmate_2.3.2         renv_1.1.8              foreach_1.5.2          
+[58] reformulas_0.4.0        distributional_0.5.0    generics_0.1.3         
+[61] vroom_1.7.0             hms_1.1.3               scales_1.4.0           
+[64] minqa_1.2.8             globals_0.16.3          glue_1.8.0             
+[67] gdtools_0.4.4           tools_4.4.3             data.table_1.17.0      
+[70] lme4_1.1-37             rbibutils_2.3           beeswarm_0.4.0         
+[73] vipor_0.4.7             cli_3.6.6               textshaping_1.0.0      
+[76] fontBitstreamVera_0.1.1 viridisLite_0.4.2       svglite_2.2.2          
+[79] gtable_0.3.6            digest_0.6.37           fontquiver_0.2.1       
+[82] farver_2.1.2            htmltools_0.5.8.1       lifecycle_1.0.5        
+[85] mitml_0.4-5             bit64_4.6.0-1           fontLiberation_0.1.0   
+[88] openssl_2.3.2           MASS_7.3-64            </code></pre>
 </div>
 </div>
 </section>

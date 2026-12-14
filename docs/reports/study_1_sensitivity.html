@@ -8,7 +8,7 @@
 
 <meta name="author" content="Amy Cochran">
 
-<title>Sensitivity analyses for study 1 — NHANES pilot</title>
+<title>Sensitivity analyses for study 1</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -125,6 +125,10 @@ window.Quarto = {
   <li><a href="#cross-validation" id="toc-cross-validation" class="nav-link" data-scroll-target="#cross-validation">Cross-validation</a></li>
   <li><a href="#unmeasured-confounding" id="toc-unmeasured-confounding" class="nav-link" data-scroll-target="#unmeasured-confounding">Unmeasured confounding</a></li>
   </ul></li>
+  <li><a href="#changes-after-protocol-acceptance" id="toc-changes-after-protocol-acceptance" class="nav-link" data-scroll-target="#changes-after-protocol-acceptance">Changes after protocol acceptance</a>
+  <ul class="collapse">
+  <li><a href="#reproducibility-record" id="toc-reproducibility-record" class="nav-link" data-scroll-target="#reproducibility-record">Reproducibility record</a></li>
+  </ul></li>
   </ul>
 </nav>
 </div>
@@ -133,7 +137,7 @@ window.Quarto = {
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
 <h1 class="title">Sensitivity analyses for study 1</h1>
-<p class="subtitle lead">Pilot analysis using public NHANES data</p>
+<p class="subtitle lead">Pilot analysis using example data</p>
 </div>
 
 
@@ -159,14 +163,24 @@ window.Quarto = {
 <section id="sensitivity-analyses" class="level1">
 <h1>Sensitivity analyses</h1>
 <div class="callout callout-style-default callout-important callout-titled">
-<div class="callout-header d-flex align-content-center"><div class="callout-icon-container"><i class="callout-icon"></i></div><div class="callout-title-container flex-fill">Pilot analysis</div></div>
-<div class="callout-body-container callout-body"><p>This rendered document currently uses public NHANES data with diabetes as the outcome to test the analysis workflow. It does not use SEED data and does not report results about autism. The sensitivity results shown here are pilot results and are not results from the planned autism analysis.</p></div>
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Pilot analysis
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>This workflow defaults to the public NHANES dataset selected by <code>config_1.yaml</code>. To run sensitivity checks on the synthetic primary-model example, change <code>config_path</code> below to <code>synthetic_example/synthetic_config.yaml</code>. These checks use the primary model’s variables. Synthetic data are not participant data, and results are not scientific findings about autism.</p>
+</div>
 </div>
 <p>This document checks whether the conclusions from the primary analysis are sensitive to the number and length of the MCMC chains, the probit BART implementation, and unmeasured confounding. Each analysis changes one part of the primary analysis and examines whether the results remain stable.</p>
 <section id="data-preparation" class="level2">
 <h2 class="anchored" data-anchor-id="data-preparation">Data preparation</h2>
 <p>The sensitivity analyses use the same analytic dataset and preprocessing steps as the primary analysis. We reproduce those steps here rather than loading a previously saved analytic dataset. This keeps the full data-processing workflow visible within the rendered document, allows us to repeat the associated data checks, and avoids creating additional files containing protected health information.</p>
-<p>We first read the analysis configuration and source the shared functions used throughout the project. We then import the original data, assign the specified variable types, calculate the summaries needed to define contrasts for continuous predictors, create missingness indicators, impute missing values, and construct the final dataset supplied to the models. The same random seed and preprocessing sequence are used in the primary and sensitivity analyses so that both begin with the same realized analytic dataset.</p>
+<p>We first read the analysis configuration and source the shared functions used throughout the project. We then import the original data, assign the specified variable types, calculate the summaries needed to define contrasts for continuous predictors, create missingness indicators, impute missing values, and construct the final dataset supplied to the models. The same explicit imputation and resampling seeds and preprocessing sequence are used in the primary and sensitivity analyses so that both begin with the same realized analytic dataset.</p>
+<p>Single imputation uses <code>mice</code> (<code>m = 1</code>) with its default methods and includes predictors, covariates, imputation-only variables, and the outcome. The original outcome values, including missing values, are restored after imputation; temporary outcome imputations are not retained as analysis outcomes. Records with missing outcomes are removed in the finalization step. Imputation-only variables are removed when selecting the analysis columns. Logged events are displayed, and imputation stops if missing values remain.</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Source files</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">source</span>(<span class="st">"R/imports.R"</span>)</span>
@@ -175,33 +189,37 @@ window.Quarto = {
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">20260322</span>)</span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Configuration</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>config <span class="ot">&lt;-</span> yaml<span class="sc">::</span><span class="fu">read_yaml</span>(<span class="st">"config_1.yaml"</span>)</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="co"># Raw data and prepare data types</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>raw_df <span class="ot">&lt;-</span> readr<span class="sc">::</span><span class="fu">read_csv</span>(config<span class="sc">$</span>data_file)</span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>prep <span class="ot">&lt;-</span> <span class="fu">coerce_variable_types</span>(raw_df, config)</span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>coerced_df <span class="ot">&lt;-</span> prep<span class="sc">$</span>coerced_df</span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>predictor_stats_df <span class="ot">&lt;-</span> prep<span class="sc">$</span>predictor_stats_df</span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="co"># Add in missingness indicators</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>prep <span class="ot">&lt;-</span> <span class="fu">add_missingness_indicators</span>(</span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>  coerced_df,</span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>  config</span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>indicated_df <span class="ot">&lt;-</span> prep<span class="sc">$</span>indicated_df</span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>final_config <span class="ot">&lt;-</span> prep<span class="sc">$</span>config</span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co"># Impute remaining missing values</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>imputed_df <span class="ot">&lt;-</span> <span class="fu">impute_missing_data</span>(</span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>  indicated_df,</span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>  final_config</span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co"># Final dataset</span></span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>analytic_df <span class="ot">&lt;-</span> <span class="fu">finalize_analytic_dataset</span>(</span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>  imputed_df,</span>
-<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>  final_config</span>
-<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>config_path <span class="ot">&lt;-</span> <span class="st">"config_1.yaml"</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>config <span class="ot">&lt;-</span> yaml<span class="sc">::</span><span class="fu">read_yaml</span>(config_path)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>output_dir <span class="ot">&lt;-</span> config<span class="sc">$</span>output_dir</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="fu">dir.create</span>(output_dir, <span class="at">recursive =</span> <span class="cn">TRUE</span>, <span class="at">showWarnings =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>knitr<span class="sc">::</span>opts_chunk<span class="sc">$</span><span class="fu">set</span>(<span class="at">fig.path =</span> <span class="fu">paste0</span>(<span class="fu">file.path</span>(output_dir, <span class="st">"figures"</span>, <span class="st">"study_1_sensitivity"</span>), <span class="st">"/"</span>))</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="co"># Raw data and prepare data types</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>raw_df <span class="ot">&lt;-</span> readr<span class="sc">::</span><span class="fu">read_csv</span>(config<span class="sc">$</span>data_file)</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>prep <span class="ot">&lt;-</span> <span class="fu">coerce_variable_types</span>(raw_df, config)</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>coerced_df <span class="ot">&lt;-</span> prep<span class="sc">$</span>coerced_df</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>predictor_stats_df <span class="ot">&lt;-</span> prep<span class="sc">$</span>predictor_stats_df</span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="co"># Add in missingness indicators</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>prep <span class="ot">&lt;-</span> <span class="fu">add_missingness_indicators</span>(</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>  coerced_df,</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>  config</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>indicated_df <span class="ot">&lt;-</span> prep<span class="sc">$</span>indicated_df</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>final_config <span class="ot">&lt;-</span> prep<span class="sc">$</span>config</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co"># Impute remaining missing values</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>imputed_df <span class="ot">&lt;-</span> <span class="fu">impute_missing_data</span>(</span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>  indicated_df,</span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>  final_config</span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a><span class="co"># Final dataset</span></span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>analytic_df <span class="ot">&lt;-</span> <span class="fu">finalize_analytic_dataset</span>(</span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>  imputed_df,</span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>  final_config</span>
+<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Dropped 210 rows with missing outcome (diabetes).</code></pre>
 </div>
@@ -230,26 +248,28 @@ window.Quarto = {
 <span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>  n_cases <span class="ot">&lt;-</span> <span class="dv">2027</span></span>
 <span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>  n_controls <span class="ot">&lt;-</span> <span class="dv">2696</span></span>
 <span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Keep repeated copies of one original record in the same cross-validation</span></span>
-<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>  <span class="co"># fold so that an identical record cannot occur in training and test data.</span></span>
-<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>  analytic_df<span class="sc">$</span>.cross_validation_group <span class="ot">&lt;-</span> <span class="fu">seq_len</span>(<span class="fu">nrow</span>(analytic_df))</span>
-<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Resample with replacement within outcome groups</span></span>
-<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a>  analytic_df <span class="ot">&lt;-</span> dplyr<span class="sc">::</span><span class="fu">bind_rows</span>(</span>
-<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a>    analytic_df <span class="sc">|&gt;</span></span>
-<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">filter</span>(.data[[final_config<span class="sc">$</span>outcome<span class="sc">$</span>name]] <span class="sc">==</span> <span class="dv">1</span>) <span class="sc">|&gt;</span></span>
-<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">slice_sample</span>(<span class="at">n =</span> n_cases, <span class="at">replace =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a>    analytic_df <span class="sc">|&gt;</span></span>
-<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">filter</span>(.data[[final_config<span class="sc">$</span>outcome<span class="sc">$</span>name]] <span class="sc">==</span> <span class="dv">0</span>) <span class="sc">|&gt;</span></span>
-<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">slice_sample</span>(<span class="at">n =</span> n_controls, <span class="at">replace =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a>  )</span>
-<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>  cross_validation_group <span class="ot">&lt;-</span> analytic_df<span class="sc">$</span>.cross_validation_group</span>
-<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>  analytic_df<span class="sc">$</span>.cross_validation_group <span class="ot">&lt;-</span> <span class="cn">NULL</span></span>
-<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Inform the user that sandbox resampling was applied</span></span>
-<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a>  <span class="fu">message</span>(<span class="st">"Sandbox resampling applied."</span>)</span>
-<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">set.seed</span>(<span class="dv">20260323</span>)</span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Keep repeated copies of one original record in the same cross-validation</span></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>  <span class="co"># fold so that an identical record cannot occur in training and test data.</span></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>  analytic_df<span class="sc">$</span>.cross_validation_group <span class="ot">&lt;-</span> <span class="fu">seq_len</span>(<span class="fu">nrow</span>(analytic_df))</span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Resample with replacement within outcome groups</span></span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a>  analytic_df <span class="ot">&lt;-</span> dplyr<span class="sc">::</span><span class="fu">bind_rows</span>(</span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a>    analytic_df <span class="sc">|&gt;</span></span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">filter</span>(.data[[final_config<span class="sc">$</span>outcome<span class="sc">$</span>name]] <span class="sc">==</span> <span class="dv">1</span>) <span class="sc">|&gt;</span></span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">slice_sample</span>(<span class="at">n =</span> n_cases, <span class="at">replace =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a>    analytic_df <span class="sc">|&gt;</span></span>
+<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">filter</span>(.data[[final_config<span class="sc">$</span>outcome<span class="sc">$</span>name]] <span class="sc">==</span> <span class="dv">0</span>) <span class="sc">|&gt;</span></span>
+<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">slice_sample</span>(<span class="at">n =</span> n_controls, <span class="at">replace =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a>  cross_validation_group <span class="ot">&lt;-</span> analytic_df<span class="sc">$</span>.cross_validation_group</span>
+<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a>  analytic_df<span class="sc">$</span>.cross_validation_group <span class="ot">&lt;-</span> <span class="cn">NULL</span></span>
+<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Inform the user that sandbox resampling was applied</span></span>
+<span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a>  <span class="fu">message</span>(<span class="st">"Sandbox resampling applied."</span>)</span>
+<span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 </section>
 </section>
@@ -269,31 +289,36 @@ window.Quarto = {
 <span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Load the eight-chain reference model when available. Otherwise, fit and save</span></span>
 <span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="co"># it once for later renders.</span></span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="fu">dir.create</span>(<span class="st">"outputs/models"</span>, <span class="at">recursive =</span> <span class="cn">TRUE</span>, <span class="at">showWarnings =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="fu">dir.create</span>(<span class="fu">file.path</span>(output_dir, <span class="st">"models"</span>), <span class="at">recursive =</span> <span class="cn">TRUE</span>, <span class="at">showWarnings =</span> <span class="cn">FALSE</span>)</span>
 <span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">20260322</span>)</span>
-<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>reference_model_path <span class="ot">&lt;-</span> <span class="st">"outputs/models/reference_outcome_bart.rds"</span></span>
-<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(reference_model_path)) {</span>
-<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>  bart_fit <span class="ot">&lt;-</span> <span class="fu">readRDS</span>(reference_model_path)</span>
-<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>  reference_model_time <span class="ot">&lt;-</span> <span class="cn">NA_real_</span></span>
-<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>} <span class="cf">else</span> {</span>
-<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>  reference_model_time <span class="ot">&lt;-</span> <span class="fu">system.time</span>({</span>
-<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>    bart_fit <span class="ot">&lt;-</span> dbarts<span class="sc">::</span><span class="fu">bart</span>(</span>
-<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>      <span class="at">x.train =</span> x_train,</span>
-<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>      <span class="at">y.train =</span> y_train,</span>
-<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>      <span class="at">keeptrees =</span> <span class="cn">TRUE</span>,</span>
-<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>      <span class="at">verbose =</span> <span class="cn">FALSE</span>,</span>
-<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>      <span class="at">nchain =</span> <span class="dv">8</span>L,</span>
-<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>      <span class="at">nthread =</span> <span class="dv">8</span>L,</span>
-<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>      <span class="at">nskip =</span> <span class="dv">30000</span>L,</span>
-<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>      <span class="at">ndpost =</span> <span class="dv">12000</span>L,</span>
-<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>      <span class="at">keepevery =</span> <span class="dv">12</span>L,</span>
-<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>      <span class="at">seed =</span> <span class="dv">20260322</span>L</span>
-<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>    )</span>
-<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a>  })[[<span class="st">"elapsed"</span>]]</span>
-<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>  bart_fit<span class="sc">$</span>fit<span class="sc">$</span><span class="fu">storeState</span>()</span>
-<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a>  <span class="fu">saveRDS</span>(bart_fit, reference_model_path)</span>
-<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>reference_model_path <span class="ot">&lt;-</span> <span class="fu">file.path</span>(output_dir, <span class="st">"models/reference_outcome_bart.rds"</span>)</span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>reference_model_time_path <span class="ot">&lt;-</span> <span class="fu">file.path</span>(</span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>  output_dir,</span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>  <span class="st">"models/reference_outcome_bart_elapsed_seconds.rds"</span></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(reference_model_path) <span class="sc">&amp;&amp;</span> <span class="fu">file.exists</span>(reference_model_time_path)) {</span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>  bart_fit <span class="ot">&lt;-</span> <span class="fu">readRDS</span>(reference_model_path)</span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>  reference_model_time <span class="ot">&lt;-</span> <span class="fu">readRDS</span>(reference_model_time_path)</span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>} <span class="cf">else</span> {</span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>  reference_model_time <span class="ot">&lt;-</span> <span class="fu">system.time</span>({</span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>    bart_fit <span class="ot">&lt;-</span> dbarts<span class="sc">::</span><span class="fu">bart</span>(</span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>      <span class="at">x.train =</span> x_train,</span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>      <span class="at">y.train =</span> y_train,</span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>      <span class="at">keeptrees =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>      <span class="at">verbose =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>      <span class="at">nchain =</span> <span class="dv">8</span>L,</span>
+<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>      <span class="at">nthread =</span> <span class="dv">8</span>L,</span>
+<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>      <span class="at">nskip =</span> <span class="dv">30000</span>L,</span>
+<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a>      <span class="at">ndpost =</span> <span class="dv">12000</span>L,</span>
+<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>      <span class="at">keepevery =</span> <span class="dv">12</span>L,</span>
+<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a>      <span class="at">seed =</span> <span class="dv">20260322</span>L</span>
+<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb5-36"><a href="#cb5-36" aria-hidden="true" tabindex="-1"></a>  })[[<span class="st">"elapsed"</span>]]</span>
+<span id="cb5-37"><a href="#cb5-37" aria-hidden="true" tabindex="-1"></a>  bart_fit<span class="sc">$</span>fit<span class="sc">$</span><span class="fu">storeState</span>()</span>
+<span id="cb5-38"><a href="#cb5-38" aria-hidden="true" tabindex="-1"></a>  <span class="fu">saveRDS</span>(bart_fit, reference_model_path)</span>
+<span id="cb5-39"><a href="#cb5-39" aria-hidden="true" tabindex="-1"></a>  <span class="fu">saveRDS</span>(reference_model_time, reference_model_time_path)</span>
+<span id="cb5-40"><a href="#cb5-40" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <p>The saved model should only be reused when the analytic data, variable definitions, and BART settings are unchanged. Because it contains information derived from the analytic sample, it should be stored with the same protections as the study data and should not be committed to version control.</p>
 </section>
@@ -301,55 +326,73 @@ window.Quarto = {
 <h2 class="anchored" data-anchor-id="number-and-length-of-chains">Number and length of chains</h2>
 <p>We next examine how the allocation of a fixed sampling budget across chains affects the convergence diagnostics. The reference fit uses eight chains. We compare it with four longer chains and twelve shorter chains while holding approximately constant the total number of retained draws and total iterations. Thus, differences between the fits reflect how the same computational effort is distributed across chains rather than a larger sampling budget.</p>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>four_chain_path <span class="ot">&lt;-</span> <span class="st">"outputs/models/four_chain_outcome_bart.rds"</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>twelve_chain_path <span class="ot">&lt;-</span> <span class="st">"outputs/models/twelve_chain_outcome_bart.rds"</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Load each saved comparison when available. Otherwise, fit and save it once.</span></span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(four_chain_path)) {</span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>  four_chain_fit <span class="ot">&lt;-</span> <span class="fu">readRDS</span>(four_chain_path)</span>
-<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>  four_chain_time <span class="ot">&lt;-</span> <span class="cn">NA_real_</span></span>
-<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>} <span class="cf">else</span> {</span>
-<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">set.seed</span>(<span class="dv">20260322</span>)</span>
-<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>  four_chain_time <span class="ot">&lt;-</span> <span class="fu">system.time</span>({</span>
-<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>    four_chain_fit <span class="ot">&lt;-</span> dbarts<span class="sc">::</span><span class="fu">bart</span>(</span>
-<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>      <span class="at">x.train =</span> x_train,</span>
-<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a>      <span class="at">y.train =</span> y_train,</span>
-<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a>      <span class="at">keeptrees =</span> <span class="cn">TRUE</span>,</span>
-<span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a>      <span class="at">verbose =</span> <span class="cn">FALSE</span>,</span>
-<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a>      <span class="at">nchain =</span> <span class="dv">4</span>L,</span>
-<span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a>      <span class="at">nthread =</span> <span class="dv">4</span>L,</span>
-<span id="cb6-18"><a href="#cb6-18" aria-hidden="true" tabindex="-1"></a>      <span class="at">nskip =</span> <span class="dv">60000</span>L,</span>
-<span id="cb6-19"><a href="#cb6-19" aria-hidden="true" tabindex="-1"></a>      <span class="at">ndpost =</span> <span class="dv">24000</span>L,</span>
-<span id="cb6-20"><a href="#cb6-20" aria-hidden="true" tabindex="-1"></a>      <span class="at">keepevery =</span> <span class="dv">12</span>L,</span>
-<span id="cb6-21"><a href="#cb6-21" aria-hidden="true" tabindex="-1"></a>      <span class="at">seed =</span> <span class="dv">20260322</span>L</span>
-<span id="cb6-22"><a href="#cb6-22" aria-hidden="true" tabindex="-1"></a>    )</span>
-<span id="cb6-23"><a href="#cb6-23" aria-hidden="true" tabindex="-1"></a>  })[[<span class="st">"elapsed"</span>]]</span>
-<span id="cb6-24"><a href="#cb6-24" aria-hidden="true" tabindex="-1"></a>  four_chain_fit<span class="sc">$</span>fit<span class="sc">$</span><span class="fu">storeState</span>()</span>
-<span id="cb6-25"><a href="#cb6-25" aria-hidden="true" tabindex="-1"></a>  <span class="fu">saveRDS</span>(four_chain_fit, four_chain_path)</span>
-<span id="cb6-26"><a href="#cb6-26" aria-hidden="true" tabindex="-1"></a>}</span>
-<span id="cb6-27"><a href="#cb6-27" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-28"><a href="#cb6-28" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(twelve_chain_path)) {</span>
-<span id="cb6-29"><a href="#cb6-29" aria-hidden="true" tabindex="-1"></a>  twelve_chain_fit <span class="ot">&lt;-</span> <span class="fu">readRDS</span>(twelve_chain_path)</span>
-<span id="cb6-30"><a href="#cb6-30" aria-hidden="true" tabindex="-1"></a>  twelve_chain_time <span class="ot">&lt;-</span> <span class="cn">NA_real_</span></span>
-<span id="cb6-31"><a href="#cb6-31" aria-hidden="true" tabindex="-1"></a>} <span class="cf">else</span> {</span>
-<span id="cb6-32"><a href="#cb6-32" aria-hidden="true" tabindex="-1"></a>  <span class="fu">set.seed</span>(<span class="dv">20260322</span>)</span>
-<span id="cb6-33"><a href="#cb6-33" aria-hidden="true" tabindex="-1"></a>  twelve_chain_time <span class="ot">&lt;-</span> <span class="fu">system.time</span>({</span>
-<span id="cb6-34"><a href="#cb6-34" aria-hidden="true" tabindex="-1"></a>    twelve_chain_fit <span class="ot">&lt;-</span> dbarts<span class="sc">::</span><span class="fu">bart</span>(</span>
-<span id="cb6-35"><a href="#cb6-35" aria-hidden="true" tabindex="-1"></a>      <span class="at">x.train =</span> x_train,</span>
-<span id="cb6-36"><a href="#cb6-36" aria-hidden="true" tabindex="-1"></a>      <span class="at">y.train =</span> y_train,</span>
-<span id="cb6-37"><a href="#cb6-37" aria-hidden="true" tabindex="-1"></a>      <span class="at">keeptrees =</span> <span class="cn">TRUE</span>,</span>
-<span id="cb6-38"><a href="#cb6-38" aria-hidden="true" tabindex="-1"></a>      <span class="at">verbose =</span> <span class="cn">FALSE</span>,</span>
-<span id="cb6-39"><a href="#cb6-39" aria-hidden="true" tabindex="-1"></a>      <span class="at">nchain =</span> <span class="dv">12</span>L,</span>
-<span id="cb6-40"><a href="#cb6-40" aria-hidden="true" tabindex="-1"></a>      <span class="at">nthread =</span> <span class="dv">10</span>L,</span>
-<span id="cb6-41"><a href="#cb6-41" aria-hidden="true" tabindex="-1"></a>      <span class="at">nskip =</span> <span class="dv">20000</span>L,</span>
-<span id="cb6-42"><a href="#cb6-42" aria-hidden="true" tabindex="-1"></a>      <span class="at">ndpost =</span> <span class="dv">8004</span>L,</span>
-<span id="cb6-43"><a href="#cb6-43" aria-hidden="true" tabindex="-1"></a>      <span class="at">keepevery =</span> <span class="dv">12</span>L,</span>
-<span id="cb6-44"><a href="#cb6-44" aria-hidden="true" tabindex="-1"></a>      <span class="at">seed =</span> <span class="dv">20260322</span>L</span>
-<span id="cb6-45"><a href="#cb6-45" aria-hidden="true" tabindex="-1"></a>    )</span>
-<span id="cb6-46"><a href="#cb6-46" aria-hidden="true" tabindex="-1"></a>  })[[<span class="st">"elapsed"</span>]]</span>
-<span id="cb6-47"><a href="#cb6-47" aria-hidden="true" tabindex="-1"></a>  twelve_chain_fit<span class="sc">$</span>fit<span class="sc">$</span><span class="fu">storeState</span>()</span>
-<span id="cb6-48"><a href="#cb6-48" aria-hidden="true" tabindex="-1"></a>  <span class="fu">saveRDS</span>(twelve_chain_fit, twelve_chain_path)</span>
-<span id="cb6-49"><a href="#cb6-49" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>four_chain_path <span class="ot">&lt;-</span> <span class="fu">file.path</span>(output_dir, <span class="st">"models/four_chain_outcome_bart.rds"</span>)</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>four_chain_time_path <span class="ot">&lt;-</span> <span class="fu">file.path</span>(</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>  output_dir,</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>  <span class="st">"models/four_chain_outcome_bart_elapsed_seconds.rds"</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>twelve_chain_path <span class="ot">&lt;-</span> <span class="fu">file.path</span>(output_dir, <span class="st">"models/twelve_chain_outcome_bart.rds"</span>)</span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>twelve_chain_time_path <span class="ot">&lt;-</span> <span class="fu">file.path</span>(</span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>  output_dir,</span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>  <span class="st">"models/twelve_chain_outcome_bart_elapsed_seconds.rds"</span></span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a><span class="co"># Load each saved comparison when available. Otherwise, fit and save it once.</span></span>
+<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(four_chain_path)) {</span>
+<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a>  four_chain_fit <span class="ot">&lt;-</span> <span class="fu">readRDS</span>(four_chain_path)</span>
+<span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a>  four_chain_time <span class="ot">&lt;-</span> <span class="cf">if</span> (<span class="fu">file.exists</span>(four_chain_time_path)) {</span>
+<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a>    <span class="fu">readRDS</span>(four_chain_time_path)</span>
+<span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a>  } <span class="cf">else</span> {</span>
+<span id="cb6-18"><a href="#cb6-18" aria-hidden="true" tabindex="-1"></a>    <span class="cn">NA_real_</span></span>
+<span id="cb6-19"><a href="#cb6-19" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb6-20"><a href="#cb6-20" aria-hidden="true" tabindex="-1"></a>} <span class="cf">else</span> {</span>
+<span id="cb6-21"><a href="#cb6-21" aria-hidden="true" tabindex="-1"></a>  <span class="fu">set.seed</span>(<span class="dv">20260322</span>)</span>
+<span id="cb6-22"><a href="#cb6-22" aria-hidden="true" tabindex="-1"></a>  four_chain_time <span class="ot">&lt;-</span> <span class="fu">system.time</span>({</span>
+<span id="cb6-23"><a href="#cb6-23" aria-hidden="true" tabindex="-1"></a>    four_chain_fit <span class="ot">&lt;-</span> dbarts<span class="sc">::</span><span class="fu">bart</span>(</span>
+<span id="cb6-24"><a href="#cb6-24" aria-hidden="true" tabindex="-1"></a>      <span class="at">x.train =</span> x_train,</span>
+<span id="cb6-25"><a href="#cb6-25" aria-hidden="true" tabindex="-1"></a>      <span class="at">y.train =</span> y_train,</span>
+<span id="cb6-26"><a href="#cb6-26" aria-hidden="true" tabindex="-1"></a>      <span class="at">keeptrees =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb6-27"><a href="#cb6-27" aria-hidden="true" tabindex="-1"></a>      <span class="at">verbose =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb6-28"><a href="#cb6-28" aria-hidden="true" tabindex="-1"></a>      <span class="at">nchain =</span> <span class="dv">4</span>L,</span>
+<span id="cb6-29"><a href="#cb6-29" aria-hidden="true" tabindex="-1"></a>      <span class="at">nthread =</span> <span class="dv">4</span>L,</span>
+<span id="cb6-30"><a href="#cb6-30" aria-hidden="true" tabindex="-1"></a>      <span class="at">nskip =</span> <span class="dv">60000</span>L,</span>
+<span id="cb6-31"><a href="#cb6-31" aria-hidden="true" tabindex="-1"></a>      <span class="at">ndpost =</span> <span class="dv">24000</span>L,</span>
+<span id="cb6-32"><a href="#cb6-32" aria-hidden="true" tabindex="-1"></a>      <span class="at">keepevery =</span> <span class="dv">12</span>L,</span>
+<span id="cb6-33"><a href="#cb6-33" aria-hidden="true" tabindex="-1"></a>      <span class="at">seed =</span> <span class="dv">20260322</span>L</span>
+<span id="cb6-34"><a href="#cb6-34" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb6-35"><a href="#cb6-35" aria-hidden="true" tabindex="-1"></a>  })[[<span class="st">"elapsed"</span>]]</span>
+<span id="cb6-36"><a href="#cb6-36" aria-hidden="true" tabindex="-1"></a>  four_chain_fit<span class="sc">$</span>fit<span class="sc">$</span><span class="fu">storeState</span>()</span>
+<span id="cb6-37"><a href="#cb6-37" aria-hidden="true" tabindex="-1"></a>  <span class="fu">saveRDS</span>(four_chain_fit, four_chain_path)</span>
+<span id="cb6-38"><a href="#cb6-38" aria-hidden="true" tabindex="-1"></a>  <span class="fu">saveRDS</span>(four_chain_time, four_chain_time_path)</span>
+<span id="cb6-39"><a href="#cb6-39" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb6-40"><a href="#cb6-40" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-41"><a href="#cb6-41" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(twelve_chain_path)) {</span>
+<span id="cb6-42"><a href="#cb6-42" aria-hidden="true" tabindex="-1"></a>  twelve_chain_fit <span class="ot">&lt;-</span> <span class="fu">readRDS</span>(twelve_chain_path)</span>
+<span id="cb6-43"><a href="#cb6-43" aria-hidden="true" tabindex="-1"></a>  twelve_chain_time <span class="ot">&lt;-</span> <span class="cf">if</span> (<span class="fu">file.exists</span>(twelve_chain_time_path)) {</span>
+<span id="cb6-44"><a href="#cb6-44" aria-hidden="true" tabindex="-1"></a>    <span class="fu">readRDS</span>(twelve_chain_time_path)</span>
+<span id="cb6-45"><a href="#cb6-45" aria-hidden="true" tabindex="-1"></a>  } <span class="cf">else</span> {</span>
+<span id="cb6-46"><a href="#cb6-46" aria-hidden="true" tabindex="-1"></a>    <span class="cn">NA_real_</span></span>
+<span id="cb6-47"><a href="#cb6-47" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb6-48"><a href="#cb6-48" aria-hidden="true" tabindex="-1"></a>} <span class="cf">else</span> {</span>
+<span id="cb6-49"><a href="#cb6-49" aria-hidden="true" tabindex="-1"></a>  <span class="fu">set.seed</span>(<span class="dv">20260322</span>)</span>
+<span id="cb6-50"><a href="#cb6-50" aria-hidden="true" tabindex="-1"></a>  twelve_chain_time <span class="ot">&lt;-</span> <span class="fu">system.time</span>({</span>
+<span id="cb6-51"><a href="#cb6-51" aria-hidden="true" tabindex="-1"></a>    twelve_chain_fit <span class="ot">&lt;-</span> dbarts<span class="sc">::</span><span class="fu">bart</span>(</span>
+<span id="cb6-52"><a href="#cb6-52" aria-hidden="true" tabindex="-1"></a>      <span class="at">x.train =</span> x_train,</span>
+<span id="cb6-53"><a href="#cb6-53" aria-hidden="true" tabindex="-1"></a>      <span class="at">y.train =</span> y_train,</span>
+<span id="cb6-54"><a href="#cb6-54" aria-hidden="true" tabindex="-1"></a>      <span class="at">keeptrees =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb6-55"><a href="#cb6-55" aria-hidden="true" tabindex="-1"></a>      <span class="at">verbose =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb6-56"><a href="#cb6-56" aria-hidden="true" tabindex="-1"></a>      <span class="at">nchain =</span> <span class="dv">12</span>L,</span>
+<span id="cb6-57"><a href="#cb6-57" aria-hidden="true" tabindex="-1"></a>      <span class="at">nthread =</span> <span class="dv">10</span>L,</span>
+<span id="cb6-58"><a href="#cb6-58" aria-hidden="true" tabindex="-1"></a>      <span class="at">nskip =</span> <span class="dv">20000</span>L,</span>
+<span id="cb6-59"><a href="#cb6-59" aria-hidden="true" tabindex="-1"></a>      <span class="at">ndpost =</span> <span class="dv">8004</span>L,</span>
+<span id="cb6-60"><a href="#cb6-60" aria-hidden="true" tabindex="-1"></a>      <span class="at">keepevery =</span> <span class="dv">12</span>L,</span>
+<span id="cb6-61"><a href="#cb6-61" aria-hidden="true" tabindex="-1"></a>      <span class="at">seed =</span> <span class="dv">20260322</span>L</span>
+<span id="cb6-62"><a href="#cb6-62" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb6-63"><a href="#cb6-63" aria-hidden="true" tabindex="-1"></a>  })[[<span class="st">"elapsed"</span>]]</span>
+<span id="cb6-64"><a href="#cb6-64" aria-hidden="true" tabindex="-1"></a>  twelve_chain_fit<span class="sc">$</span>fit<span class="sc">$</span><span class="fu">storeState</span>()</span>
+<span id="cb6-65"><a href="#cb6-65" aria-hidden="true" tabindex="-1"></a>  <span class="fu">saveRDS</span>(twelve_chain_fit, twelve_chain_path)</span>
+<span id="cb6-66"><a href="#cb6-66" aria-hidden="true" tabindex="-1"></a>  <span class="fu">saveRDS</span>(twelve_chain_time, twelve_chain_time_path)</span>
+<span id="cb6-67"><a href="#cb6-67" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <p>The three allocations retain approximately 8,000 draws and use approximately 336,000 total iterations. The twelve-chain allocation differs by only four retained draws and 48 iterations because each chain must retain a whole number of draws. Elapsed time is reported because distributing the iterations across more chains can change the computational cost even when the iteration budget is fixed.</p>
 <div class="cell">
@@ -423,7 +466,7 @@ window.Quarto = {
 <td style="text-align: right;">2000</td>
 <td style="text-align: right;">8000</td>
 <td style="text-align: right;">336000</td>
-<td style="text-align: right;">NA</td>
+<td style="text-align: right;">749.0</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">8 reference chains</td>
@@ -435,7 +478,7 @@ window.Quarto = {
 <td style="text-align: right;">1000</td>
 <td style="text-align: right;">8000</td>
 <td style="text-align: right;">336000</td>
-<td style="text-align: right;">NA</td>
+<td style="text-align: right;">576.6</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">12 shorter chains</td>
@@ -447,7 +490,7 @@ window.Quarto = {
 <td style="text-align: right;">667</td>
 <td style="text-align: right;">8004</td>
 <td style="text-align: right;">336048</td>
-<td style="text-align: right;">NA</td>
+<td style="text-align: right;">622.2</td>
 </tr>
 </tbody>
 </table>
@@ -459,7 +502,7 @@ window.Quarto = {
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">bart_fit =</span> four_chain_fit,</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">analytic_df =</span> analytic_df,</span>
 <span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">outcome_var =</span> outcome_var,</span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">save_path =</span> <span class="st">"outputs/diagnostics/chain_allocation/four_chains"</span>,</span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">save_path =</span> <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/chain_allocation/four_chains"</span>),</span>
 <span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">nchain =</span> <span class="dv">4</span>L,</span>
 <span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">ndpost =</span> <span class="dv">2000</span>L</span>
 <span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a>)</span>
@@ -468,7 +511,7 @@ window.Quarto = {
 <span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a>  <span class="at">bart_fit =</span> bart_fit,</span>
 <span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a>  <span class="at">analytic_df =</span> analytic_df,</span>
 <span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a>  <span class="at">outcome_var =</span> outcome_var,</span>
-<span id="cb8-14"><a href="#cb8-14" aria-hidden="true" tabindex="-1"></a>  <span class="at">save_path =</span> <span class="st">"outputs/diagnostics/reference"</span>,</span>
+<span id="cb8-14"><a href="#cb8-14" aria-hidden="true" tabindex="-1"></a>  <span class="at">save_path =</span> <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/reference"</span>),</span>
 <span id="cb8-15"><a href="#cb8-15" aria-hidden="true" tabindex="-1"></a>  <span class="at">nchain =</span> <span class="dv">8</span>L,</span>
 <span id="cb8-16"><a href="#cb8-16" aria-hidden="true" tabindex="-1"></a>  <span class="at">ndpost =</span> <span class="dv">1000</span>L</span>
 <span id="cb8-17"><a href="#cb8-17" aria-hidden="true" tabindex="-1"></a>)</span>
@@ -477,7 +520,7 @@ window.Quarto = {
 <span id="cb8-20"><a href="#cb8-20" aria-hidden="true" tabindex="-1"></a>  <span class="at">bart_fit =</span> twelve_chain_fit,</span>
 <span id="cb8-21"><a href="#cb8-21" aria-hidden="true" tabindex="-1"></a>  <span class="at">analytic_df =</span> analytic_df,</span>
 <span id="cb8-22"><a href="#cb8-22" aria-hidden="true" tabindex="-1"></a>  <span class="at">outcome_var =</span> outcome_var,</span>
-<span id="cb8-23"><a href="#cb8-23" aria-hidden="true" tabindex="-1"></a>  <span class="at">save_path =</span> <span class="st">"outputs/diagnostics/chain_allocation/twelve_chains"</span>,</span>
+<span id="cb8-23"><a href="#cb8-23" aria-hidden="true" tabindex="-1"></a>  <span class="at">save_path =</span> <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/chain_allocation/twelve_chains"</span>),</span>
 <span id="cb8-24"><a href="#cb8-24" aria-hidden="true" tabindex="-1"></a>  <span class="at">nchain =</span> <span class="dv">12</span>L,</span>
 <span id="cb8-25"><a href="#cb8-25" aria-hidden="true" tabindex="-1"></a>  <span class="at">ndpost =</span> <span class="dv">667</span>L</span>
 <span id="cb8-26"><a href="#cb8-26" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -545,26 +588,26 @@ window.Quarto = {
 <tr class="odd">
 <td style="text-align: left;">4 longer chains</td>
 <td style="text-align: right;">1.001</td>
-<td style="text-align: right;">8245.278</td>
-<td style="text-align: right;">8099.519</td>
-<td style="text-align: right;">2061.320</td>
-<td style="text-align: right;">2024.880</td>
+<td style="text-align: right;">8105.975</td>
+<td style="text-align: right;">7864.100</td>
+<td style="text-align: right;">2026.494</td>
+<td style="text-align: right;">1966.025</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">8 reference chains</td>
 <td style="text-align: right;">1.000</td>
-<td style="text-align: right;">7882.388</td>
-<td style="text-align: right;">7595.044</td>
-<td style="text-align: right;">985.299</td>
-<td style="text-align: right;">949.381</td>
+<td style="text-align: right;">7973.587</td>
+<td style="text-align: right;">7605.545</td>
+<td style="text-align: right;">996.698</td>
+<td style="text-align: right;">950.693</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">12 shorter chains</td>
-<td style="text-align: right;">1.001</td>
-<td style="text-align: right;">8093.049</td>
-<td style="text-align: right;">8203.244</td>
-<td style="text-align: right;">674.421</td>
-<td style="text-align: right;">683.604</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">7929.910</td>
+<td style="text-align: right;">7682.482</td>
+<td style="text-align: right;">660.826</td>
+<td style="text-align: right;">640.207</td>
 </tr>
 </tbody>
 </table>
@@ -644,27 +687,27 @@ window.Quarto = {
 <tr class="even">
 <td style="text-align: left;">4 longer chains</td>
 <td style="text-align: left;">q1</td>
-<td style="text-align: right;">1.007</td>
+<td style="text-align: right;">1.003</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">4 longer chains</td>
 <td style="text-align: left;">median</td>
-<td style="text-align: right;">1.012</td>
+<td style="text-align: right;">1.006</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">4 longer chains</td>
 <td style="text-align: left;">mean</td>
-<td style="text-align: right;">1.016</td>
+<td style="text-align: right;">1.007</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">4 longer chains</td>
 <td style="text-align: left;">q3</td>
-<td style="text-align: right;">1.020</td>
+<td style="text-align: right;">1.009</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">4 longer chains</td>
 <td style="text-align: left;">max</td>
-<td style="text-align: right;">1.126</td>
+<td style="text-align: right;">1.038</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">8 reference chains</td>
@@ -674,27 +717,27 @@ window.Quarto = {
 <tr class="even">
 <td style="text-align: left;">8 reference chains</td>
 <td style="text-align: left;">q1</td>
-<td style="text-align: right;">1.012</td>
+<td style="text-align: right;">1.008</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">8 reference chains</td>
 <td style="text-align: left;">median</td>
-<td style="text-align: right;">1.018</td>
+<td style="text-align: right;">1.011</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">8 reference chains</td>
 <td style="text-align: left;">mean</td>
-<td style="text-align: right;">1.021</td>
+<td style="text-align: right;">1.013</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">8 reference chains</td>
 <td style="text-align: left;">q3</td>
-<td style="text-align: right;">1.027</td>
+<td style="text-align: right;">1.017</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">8 reference chains</td>
 <td style="text-align: left;">max</td>
-<td style="text-align: right;">1.098</td>
+<td style="text-align: right;">1.053</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">12 shorter chains</td>
@@ -704,27 +747,27 @@ window.Quarto = {
 <tr class="even">
 <td style="text-align: left;">12 shorter chains</td>
 <td style="text-align: left;">q1</td>
-<td style="text-align: right;">1.018</td>
+<td style="text-align: right;">1.012</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">12 shorter chains</td>
 <td style="text-align: left;">median</td>
-<td style="text-align: right;">1.027</td>
+<td style="text-align: right;">1.017</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">12 shorter chains</td>
 <td style="text-align: left;">mean</td>
-<td style="text-align: right;">1.033</td>
+<td style="text-align: right;">1.019</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">12 shorter chains</td>
 <td style="text-align: left;">q3</td>
-<td style="text-align: right;">1.041</td>
+<td style="text-align: right;">1.023</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">12 shorter chains</td>
 <td style="text-align: left;">max</td>
-<td style="text-align: right;">1.157</td>
+<td style="text-align: right;">1.077</td>
 </tr>
 </tbody>
 </table>
@@ -749,24 +792,24 @@ window.Quarto = {
 <tr class="odd">
 <td style="text-align: left;">4 longer chains</td>
 <td style="text-align: right;">1.05</td>
-<td style="text-align: right;">0.963</td>
+<td style="text-align: right;">1.000</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">4 longer chains</td>
 <td style="text-align: right;">1.10</td>
+<td style="text-align: right;">1.000</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">4 longer chains</td>
+<td style="text-align: right;">1.20</td>
+<td style="text-align: right;">1.000</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">8 reference chains</td>
+<td style="text-align: right;">1.05</td>
 <td style="text-align: right;">0.999</td>
 </tr>
 <tr class="odd">
-<td style="text-align: left;">4 longer chains</td>
-<td style="text-align: right;">1.20</td>
-<td style="text-align: right;">1.000</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">8 reference chains</td>
-<td style="text-align: right;">1.05</td>
-<td style="text-align: right;">0.966</td>
-</tr>
-<tr class="odd">
 <td style="text-align: left;">8 reference chains</td>
 <td style="text-align: right;">1.10</td>
 <td style="text-align: right;">1.000</td>
@@ -779,12 +822,12 @@ window.Quarto = {
 <tr class="odd">
 <td style="text-align: left;">12 shorter chains</td>
 <td style="text-align: right;">1.05</td>
-<td style="text-align: right;">0.838</td>
+<td style="text-align: right;">0.989</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">12 shorter chains</td>
 <td style="text-align: right;">1.10</td>
-<td style="text-align: right;">0.982</td>
+<td style="text-align: right;">1.000</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">12 shorter chains</td>
@@ -807,7 +850,7 @@ window.Quarto = {
 <div class="cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="study_1_sensitivity_files/figure-html/unnamed-chunk-9-1.png" class="img-fluid figure-img" width="672"></p>
+<p><img src="outputs/figures/study_1_sensitivity/unnamed-chunk-9-1.png" class="img-fluid figure-img" width="672"></p>
 </figure>
 </div>
 </div>
@@ -821,7 +864,7 @@ window.Quarto = {
 <div class="cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="study_1_sensitivity_files/figure-html/unnamed-chunk-9-2.png" class="img-fluid figure-img" width="672"></p>
+<p><img src="outputs/figures/study_1_sensitivity/unnamed-chunk-9-2.png" class="img-fluid figure-img" width="672"></p>
 </figure>
 </div>
 </div>
@@ -832,8 +875,8 @@ window.Quarto = {
 <span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="fu">gc</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>            used   (Mb) gc trigger   (Mb) limit (Mb)  max used   (Mb)
-Ncells   3431213  183.3    5414985  289.2         NA   5414985  289.2
-Vcells 171147673 1305.8  260736875 1989.3      24576 260736875 1989.3</code></pre>
+Ncells   3634158  194.1    6018814  321.5         NA   6018814  321.5
+Vcells 171736546 1310.3  261710183 1996.7      24576 261710183 1996.7</code></pre>
 </div>
 </div>
 </section>
@@ -843,7 +886,7 @@ Vcells 171147673 1305.8  260736875 1989.3      24576 260736875 1989.3</code></pr
 <p><code>BART</code> and <code>dbarts::bart</code> represent categorical variables through indicator columns. <code>dbarts::bart2</code> uses the package’s formula interface. <code>flexBART</code> receives the original data frame and handles categorical variables directly. Its optional nesting extensions are disabled, so all three packages fit the same basic binary probit BART model. Differences in their ordinary priors, cutpoint construction, and categorical splitting remain part of the comparison.</p>
 <p>We deliberately retain the model defaults of each function. Thus, <code>BART</code> and <code>flexBART</code> use 50 trees, <code>dbarts::bart</code> uses 200 trees, and <code>dbarts::bart2</code> uses 75 trees. We also leave their ordinary prior settings unchanged, including the family-specific default for <code>k</code> in <code>bart2()</code>. We override only the number and length of chains, thinning, parallelization, random seed, and whether trees and training fits are saved. The latter settings affect computation and stored output rather than the fitted model specification.</p>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>comparison_model_path <span class="ot">&lt;-</span> <span class="st">"outputs/models/probit_bart_comparison.rds"</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>comparison_model_path <span class="ot">&lt;-</span> <span class="fu">file.path</span>(output_dir, <span class="st">"models/probit_bart_comparison.rds"</span>)</span>
 <span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(comparison_model_path)) {</span>
 <span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a>  comparison_fits <span class="ot">&lt;-</span> <span class="fu">readRDS</span>(comparison_model_path)</span>
@@ -958,8 +1001,8 @@ Vcells 171147673 1305.8  260736875 1989.3      24576 260736875 1989.3</code></pr
 <span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">reference_model =</span> bart_fit,</span>
 <span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">analytic_df =</span> analytic_df,</span>
 <span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">outcome_var =</span> outcome_var,</span>
-<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">save_path =</span> <span class="st">"outputs/diagnostics/software_comparison"</span>,</span>
-<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">reference_save_path =</span> <span class="st">"outputs/diagnostics/reference"</span></span>
+<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">save_path =</span> <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/software_comparison"</span>),</span>
+<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">reference_save_path =</span> <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/reference"</span>)</span>
 <span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a>software_diagnostics <span class="ot">&lt;-</span> software_diagnostic_results<span class="sc">$</span>summary</span>
@@ -973,7 +1016,7 @@ Vcells 171147673 1305.8  260736875 1989.3      24576 260736875 1989.3</code></pr
 <span id="cb18-18"><a href="#cb18-18" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb18-19"><a href="#cb18-19" aria-hidden="true" tabindex="-1"></a>readr<span class="sc">::</span><span class="fu">write_csv</span>(</span>
 <span id="cb18-20"><a href="#cb18-20" aria-hidden="true" tabindex="-1"></a>  software_diagnostics,</span>
-<span id="cb18-21"><a href="#cb18-21" aria-hidden="true" tabindex="-1"></a>  <span class="st">"outputs/diagnostics/software_comparison/summary.csv"</span></span>
+<span id="cb18-21"><a href="#cb18-21" aria-hidden="true" tabindex="-1"></a>  <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/software_comparison/summary.csv"</span>)</span>
 <span id="cb18-22"><a href="#cb18-22" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb18-23"><a href="#cb18-23" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb18-24"><a href="#cb18-24" aria-hidden="true" tabindex="-1"></a>software_diagnostics <span class="sc">|&gt;</span></span>
@@ -1028,54 +1071,54 @@ Vcells 171147673 1305.8  260736875 1989.3      24576 260736875 1989.3</code></pr
 <tbody>
 <tr class="odd">
 <td style="text-align: left;">BART</td>
-<td style="text-align: right;">1.175</td>
-<td style="text-align: right;">0.166</td>
-<td style="text-align: right;">0.606</td>
-<td style="text-align: right;">1.717</td>
-<td style="text-align: right;">1.001</td>
-<td style="text-align: right;">7861.309</td>
-<td style="text-align: right;">7936.192</td>
-<td style="text-align: right;">0.174</td>
-<td style="text-align: right;">0.523</td>
+<td style="text-align: right;">1.205</td>
+<td style="text-align: right;">0.110</td>
+<td style="text-align: right;">0.479</td>
+<td style="text-align: right;">1.776</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">7817.411</td>
+<td style="text-align: right;">7782.697</td>
+<td style="text-align: right;">0.167</td>
+<td style="text-align: right;">0.502</td>
 <td style="text-align: left;">FALSE</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">dbarts::bart</td>
-<td style="text-align: right;">1.018</td>
+<td style="text-align: right;">1.011</td>
 <td style="text-align: right;">1.000</td>
 <td style="text-align: right;">1.000</td>
-<td style="text-align: right;">1.098</td>
+<td style="text-align: right;">1.053</td>
 <td style="text-align: right;">1.000</td>
-<td style="text-align: right;">7882.388</td>
-<td style="text-align: right;">7595.044</td>
-<td style="text-align: right;">0.180</td>
-<td style="text-align: right;">0.536</td>
+<td style="text-align: right;">7973.587</td>
+<td style="text-align: right;">7605.545</td>
+<td style="text-align: right;">0.173</td>
+<td style="text-align: right;">0.518</td>
 <td style="text-align: left;">TRUE</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">dbarts::bart2</td>
-<td style="text-align: right;">1.283</td>
-<td style="text-align: right;">0.055</td>
-<td style="text-align: right;">0.288</td>
-<td style="text-align: right;">2.101</td>
-<td style="text-align: right;">1.000</td>
-<td style="text-align: right;">7878.761</td>
-<td style="text-align: right;">7615.151</td>
-<td style="text-align: right;">0.156</td>
-<td style="text-align: right;">0.476</td>
+<td style="text-align: right;">1.314</td>
+<td style="text-align: right;">0.030</td>
+<td style="text-align: right;">0.201</td>
+<td style="text-align: right;">2.356</td>
+<td style="text-align: right;">1.002</td>
+<td style="text-align: right;">7455.350</td>
+<td style="text-align: right;">7823.359</td>
+<td style="text-align: right;">0.146</td>
+<td style="text-align: right;">0.450</td>
 <td style="text-align: left;">FALSE</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">flexBART</td>
-<td style="text-align: right;">1.108</td>
-<td style="text-align: right;">0.440</td>
-<td style="text-align: right;">0.865</td>
-<td style="text-align: right;">1.618</td>
-<td style="text-align: right;">1.000</td>
-<td style="text-align: right;">8069.298</td>
-<td style="text-align: right;">7641.941</td>
-<td style="text-align: right;">0.179</td>
-<td style="text-align: right;">0.534</td>
+<td style="text-align: right;">1.107</td>
+<td style="text-align: right;">0.448</td>
+<td style="text-align: right;">0.914</td>
+<td style="text-align: right;">1.415</td>
+<td style="text-align: right;">1.001</td>
+<td style="text-align: right;">8033.863</td>
+<td style="text-align: right;">7780.879</td>
+<td style="text-align: right;">0.172</td>
+<td style="text-align: right;">0.516</td>
 <td style="text-align: left;">FALSE</td>
 </tr>
 </tbody>
@@ -1095,12 +1138,12 @@ Vcells 171147673 1305.8  260736875 1989.3      24576 260736875 1989.3</code></pr
 <div class="cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="study_1_sensitivity_files/figure-html/unnamed-chunk-14-1.png" class="img-fluid figure-img" width="672"></p>
+<p><img src="outputs/figures/study_1_sensitivity/unnamed-chunk-14-1.png" class="img-fluid figure-img" width="672"></p>
 </figure>
 </div>
 </div>
 </div>
-<p>Elapsed time includes the complete set of chains for each implementation. These times describe computational cost on the machine used to render this document; they are not measures of statistical performance. The reference-model time is shown as missing when that saved model is loaded rather than fitted during the current render.</p>
+<p>Elapsed time includes the complete set of chains for each implementation. These times describe computational cost on the machine used to render this document; they are not measures of statistical performance. When the reference model is reused, its recorded fit time is loaded from the cache metadata.</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>software_timing <span class="ot">&lt;-</span> <span class="fu">rbind</span>(</span>
 <span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">data.frame</span>(</span>
@@ -1128,19 +1171,19 @@ Vcells 171147673 1305.8  260736875 1989.3      24576 260736875 1989.3</code></pr
 <tbody>
 <tr class="odd">
 <td style="text-align: left;">dbarts::bart</td>
-<td style="text-align: right;">NA</td>
+<td style="text-align: right;">576.6</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">BART</td>
-<td style="text-align: right;">592.2</td>
+<td style="text-align: right;">775.2</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">dbarts::bart2</td>
-<td style="text-align: right;">192.4</td>
+<td style="text-align: right;">288.8</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">flexBART</td>
-<td style="text-align: right;">124.0</td>
+<td style="text-align: right;">232.7</td>
 </tr>
 </tbody>
 </table>
@@ -1847,12 +1890,12 @@ from x,np,p: 11, 4723
 <table class="caption-top table table-sm table-striped small">
 <caption>Population relative risks from four probit BART implementations</caption>
 <colgroup>
-<col style="width: 13%">
 <col style="width: 14%">
-<col style="width: 24%">
-<col style="width: 14%">
+<col style="width: 15%">
+<col style="width: 25%">
+<col style="width: 15%">
 <col style="width: 17%">
-<col style="width: 5%">
+<col style="width: 6%">
 <col style="width: 7%">
 </colgroup>
 <thead>
@@ -1871,217 +1914,217 @@ from x,np,p: 11, 4723
 <td style="text-align: left;">BART</td>
 <td style="text-align: left;">sbp</td>
 <td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
-<td style="text-align: right;">1.531</td>
-<td style="text-align: right;">1.498</td>
-<td style="text-align: right;">1.095</td>
-<td style="text-align: right;">2.160</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">BART</td>
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">1 vs 0</td>
-<td style="text-align: right;">1.033</td>
-<td style="text-align: right;">1.021</td>
-<td style="text-align: right;">0.778</td>
-<td style="text-align: right;">1.366</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">BART</td>
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">Missing vs 0</td>
-<td style="text-align: right;">0.839</td>
-<td style="text-align: right;">0.834</td>
-<td style="text-align: right;">0.683</td>
-<td style="text-align: right;">1.018</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">BART</td>
-<td style="text-align: left;">hdl_c</td>
-<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
-<td style="text-align: right;">0.366</td>
-<td style="text-align: right;">0.362</td>
-<td style="text-align: right;">0.239</td>
-<td style="text-align: right;">0.510</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">BART</td>
-<td style="text-align: left;">tot_chol</td>
-<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
-<td style="text-align: right;">0.346</td>
-<td style="text-align: right;">0.341</td>
-<td style="text-align: right;">0.181</td>
-<td style="text-align: right;">0.582</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">BART</td>
-<td style="text-align: left;">bp_treated</td>
-<td style="text-align: left;">0 vs 1</td>
-<td style="text-align: right;">0.738</td>
-<td style="text-align: right;">0.685</td>
-<td style="text-align: right;">0.506</td>
-<td style="text-align: right;">1.275</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">dbarts::bart</td>
-<td style="text-align: left;">sbp</td>
-<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
-<td style="text-align: right;">1.430</td>
-<td style="text-align: right;">1.399</td>
-<td style="text-align: right;">0.992</td>
-<td style="text-align: right;">2.043</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">dbarts::bart</td>
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">1 vs 0</td>
-<td style="text-align: right;">0.975</td>
-<td style="text-align: right;">0.964</td>
-<td style="text-align: right;">0.747</td>
-<td style="text-align: right;">1.263</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">dbarts::bart</td>
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">Missing vs 0</td>
-<td style="text-align: right;">0.824</td>
-<td style="text-align: right;">0.819</td>
-<td style="text-align: right;">0.674</td>
-<td style="text-align: right;">1.003</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">dbarts::bart</td>
-<td style="text-align: left;">hdl_c</td>
-<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
-<td style="text-align: right;">0.345</td>
-<td style="text-align: right;">0.342</td>
-<td style="text-align: right;">0.223</td>
-<td style="text-align: right;">0.487</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">dbarts::bart</td>
-<td style="text-align: left;">tot_chol</td>
-<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
-<td style="text-align: right;">0.323</td>
-<td style="text-align: right;">0.314</td>
-<td style="text-align: right;">0.203</td>
-<td style="text-align: right;">0.495</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">dbarts::bart</td>
-<td style="text-align: left;">bp_treated</td>
-<td style="text-align: left;">0 vs 1</td>
-<td style="text-align: right;">0.672</td>
-<td style="text-align: right;">0.663</td>
-<td style="text-align: right;">0.507</td>
-<td style="text-align: right;">0.888</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">dbarts::bart2</td>
-<td style="text-align: left;">sbp</td>
-<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
-<td style="text-align: right;">15.721</td>
-<td style="text-align: right;">2.588</td>
-<td style="text-align: right;">1.095</td>
-<td style="text-align: right;">135.000</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">dbarts::bart2</td>
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">1 vs 0</td>
-<td style="text-align: right;">2.662</td>
-<td style="text-align: right;">1.343</td>
-<td style="text-align: right;">0.865</td>
-<td style="text-align: right;">9.197</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">dbarts::bart2</td>
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">Missing vs 0</td>
-<td style="text-align: right;">1.115</td>
-<td style="text-align: right;">0.835</td>
-<td style="text-align: right;">0.631</td>
-<td style="text-align: right;">2.244</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">dbarts::bart2</td>
-<td style="text-align: left;">hdl_c</td>
-<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
-<td style="text-align: right;">0.405</td>
-<td style="text-align: right;">0.384</td>
-<td style="text-align: right;">0.139</td>
-<td style="text-align: right;">0.671</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">dbarts::bart2</td>
-<td style="text-align: left;">tot_chol</td>
-<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
-<td style="text-align: right;">0.474</td>
-<td style="text-align: right;">0.428</td>
-<td style="text-align: right;">0.189</td>
-<td style="text-align: right;">1.017</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">dbarts::bart2</td>
-<td style="text-align: left;">bp_treated</td>
-<td style="text-align: left;">0 vs 1</td>
-<td style="text-align: right;">2.014</td>
-<td style="text-align: right;">1.098</td>
-<td style="text-align: right;">0.537</td>
-<td style="text-align: right;">8.720</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">flexBART</td>
-<td style="text-align: left;">sbp</td>
-<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
-<td style="text-align: right;">1.346</td>
-<td style="text-align: right;">1.326</td>
-<td style="text-align: right;">1.013</td>
-<td style="text-align: right;">1.796</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">flexBART</td>
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">1 vs 0</td>
-<td style="text-align: right;">1.025</td>
-<td style="text-align: right;">1.000</td>
-<td style="text-align: right;">0.788</td>
-<td style="text-align: right;">1.307</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">flexBART</td>
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">Missing vs 0</td>
-<td style="text-align: right;">0.864</td>
-<td style="text-align: right;">0.855</td>
+<td style="text-align: right;">1.229</td>
+<td style="text-align: right;">1.207</td>
 <td style="text-align: right;">0.699</td>
-<td style="text-align: right;">1.010</td>
+<td style="text-align: right;">1.884</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">BART</td>
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">1 vs 0</td>
+<td style="text-align: right;">0.754</td>
+<td style="text-align: right;">0.742</td>
+<td style="text-align: right;">0.552</td>
+<td style="text-align: right;">1.030</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">BART</td>
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">Missing vs 0</td>
+<td style="text-align: right;">0.814</td>
+<td style="text-align: right;">0.798</td>
+<td style="text-align: right;">0.619</td>
+<td style="text-align: right;">1.103</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">BART</td>
+<td style="text-align: left;">hdl_c</td>
+<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
+<td style="text-align: right;">0.265</td>
+<td style="text-align: right;">0.259</td>
+<td style="text-align: right;">0.134</td>
+<td style="text-align: right;">0.437</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">BART</td>
+<td style="text-align: left;">tot_chol</td>
+<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
+<td style="text-align: right;">0.141</td>
+<td style="text-align: right;">0.133</td>
+<td style="text-align: right;">0.068</td>
+<td style="text-align: right;">0.257</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">BART</td>
+<td style="text-align: left;">bp_treated</td>
+<td style="text-align: left;">0 vs 1</td>
+<td style="text-align: right;">0.496</td>
+<td style="text-align: right;">0.483</td>
+<td style="text-align: right;">0.352</td>
+<td style="text-align: right;">0.713</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">dbarts::bart</td>
+<td style="text-align: left;">sbp</td>
+<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
+<td style="text-align: right;">1.155</td>
+<td style="text-align: right;">1.133</td>
+<td style="text-align: right;">0.691</td>
+<td style="text-align: right;">1.763</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">dbarts::bart</td>
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">1 vs 0</td>
+<td style="text-align: right;">0.748</td>
+<td style="text-align: right;">0.739</td>
+<td style="text-align: right;">0.563</td>
+<td style="text-align: right;">0.982</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">dbarts::bart</td>
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">Missing vs 0</td>
+<td style="text-align: right;">0.791</td>
+<td style="text-align: right;">0.782</td>
+<td style="text-align: right;">0.621</td>
+<td style="text-align: right;">1.001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">dbarts::bart</td>
+<td style="text-align: left;">hdl_c</td>
+<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
+<td style="text-align: right;">0.254</td>
+<td style="text-align: right;">0.247</td>
+<td style="text-align: right;">0.157</td>
+<td style="text-align: right;">0.382</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">dbarts::bart</td>
+<td style="text-align: left;">tot_chol</td>
+<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
+<td style="text-align: right;">0.191</td>
+<td style="text-align: right;">0.186</td>
+<td style="text-align: right;">0.113</td>
+<td style="text-align: right;">0.295</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">dbarts::bart</td>
+<td style="text-align: left;">bp_treated</td>
+<td style="text-align: left;">0 vs 1</td>
+<td style="text-align: right;">0.517</td>
+<td style="text-align: right;">0.508</td>
+<td style="text-align: right;">0.378</td>
+<td style="text-align: right;">0.698</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">dbarts::bart2</td>
+<td style="text-align: left;">sbp</td>
+<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
+<td style="text-align: right;">1.270</td>
+<td style="text-align: right;">1.140</td>
+<td style="text-align: right;">0.334</td>
+<td style="text-align: right;">3.154</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">dbarts::bart2</td>
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">1 vs 0</td>
+<td style="text-align: right;">1.045</td>
+<td style="text-align: right;">0.804</td>
+<td style="text-align: right;">0.535</td>
+<td style="text-align: right;">1.900</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">dbarts::bart2</td>
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">Missing vs 0</td>
+<td style="text-align: right;">1.028</td>
+<td style="text-align: right;">0.831</td>
+<td style="text-align: right;">0.584</td>
+<td style="text-align: right;">1.788</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">dbarts::bart2</td>
+<td style="text-align: left;">hdl_c</td>
+<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
+<td style="text-align: right;">0.427</td>
+<td style="text-align: right;">0.309</td>
+<td style="text-align: right;">0.088</td>
+<td style="text-align: right;">0.856</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">dbarts::bart2</td>
+<td style="text-align: left;">tot_chol</td>
+<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
+<td style="text-align: right;">0.109</td>
+<td style="text-align: right;">0.088</td>
+<td style="text-align: right;">0.035</td>
+<td style="text-align: right;">0.277</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">dbarts::bart2</td>
+<td style="text-align: left;">bp_treated</td>
+<td style="text-align: left;">0 vs 1</td>
+<td style="text-align: right;">2.377</td>
+<td style="text-align: right;">0.732</td>
+<td style="text-align: right;">0.400</td>
+<td style="text-align: right;">11.432</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">flexBART</td>
+<td style="text-align: left;">sbp</td>
+<td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
+<td style="text-align: right;">1.177</td>
+<td style="text-align: right;">1.154</td>
+<td style="text-align: right;">0.777</td>
+<td style="text-align: right;">1.712</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">flexBART</td>
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">1 vs 0</td>
+<td style="text-align: right;">0.715</td>
+<td style="text-align: right;">0.708</td>
+<td style="text-align: right;">0.547</td>
+<td style="text-align: right;">0.923</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">flexBART</td>
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">Missing vs 0</td>
+<td style="text-align: right;">0.773</td>
+<td style="text-align: right;">0.764</td>
+<td style="text-align: right;">0.615</td>
+<td style="text-align: right;">0.974</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">flexBART</td>
 <td style="text-align: left;">hdl_c</td>
 <td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
-<td style="text-align: right;">0.373</td>
-<td style="text-align: right;">0.370</td>
-<td style="text-align: right;">0.260</td>
-<td style="text-align: right;">0.502</td>
+<td style="text-align: right;">0.251</td>
+<td style="text-align: right;">0.245</td>
+<td style="text-align: right;">0.153</td>
+<td style="text-align: right;">0.379</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">flexBART</td>
 <td style="text-align: left;">tot_chol</td>
 <td style="text-align: left;">90th vs.&nbsp;10th percentile</td>
-<td style="text-align: right;">0.330</td>
+<td style="text-align: right;">0.198</td>
+<td style="text-align: right;">0.192</td>
+<td style="text-align: right;">0.114</td>
 <td style="text-align: right;">0.312</td>
-<td style="text-align: right;">0.197</td>
-<td style="text-align: right;">0.531</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">flexBART</td>
 <td style="text-align: left;">bp_treated</td>
 <td style="text-align: left;">0 vs 1</td>
-<td style="text-align: right;">0.695</td>
-<td style="text-align: right;">0.680</td>
-<td style="text-align: right;">0.533</td>
-<td style="text-align: right;">0.940</td>
+<td style="text-align: right;">0.498</td>
+<td style="text-align: right;">0.489</td>
+<td style="text-align: right;">0.368</td>
+<td style="text-align: right;">0.677</td>
 </tr>
 </tbody>
 </table>
@@ -2096,7 +2139,7 @@ from x,np,p: 11, 4723
 <span id="cb24-5"><a href="#cb24-5" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb24-6"><a href="#cb24-6" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb24-7"><a href="#cb24-7" aria-hidden="true" tabindex="-1"></a>ggplot2<span class="sc">::</span><span class="fu">ggsave</span>(</span>
-<span id="cb24-8"><a href="#cb24-8" aria-hidden="true" tabindex="-1"></a>  <span class="st">"outputs/diagnostics/software_comparison/prr_comparison.png"</span>,</span>
+<span id="cb24-8"><a href="#cb24-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/software_comparison/prr_comparison.png"</span>),</span>
 <span id="cb24-9"><a href="#cb24-9" aria-hidden="true" tabindex="-1"></a>  software_prr_plot,</span>
 <span id="cb24-10"><a href="#cb24-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">width =</span> <span class="dv">10</span>,</span>
 <span id="cb24-11"><a href="#cb24-11" aria-hidden="true" tabindex="-1"></a>  <span class="at">height =</span> <span class="dv">9</span>,</span>
@@ -2107,7 +2150,7 @@ from x,np,p: 11, 4723
 <div class="cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="study_1_sensitivity_files/figure-html/unnamed-chunk-17-1.png" class="img-fluid figure-img" width="672"></p>
+<p><img src="outputs/figures/study_1_sensitivity/unnamed-chunk-17-1.png" class="img-fluid figure-img" width="672"></p>
 </figure>
 </div>
 </div>
@@ -2119,7 +2162,7 @@ from x,np,p: 11, 4723
 <p>Each fold uses the same sampling strategy as the primary reference model: eight chains, 30,000 burn-in iterations per chain, 12,000 post-burn iterations per chain, and every twelfth post-burn draw retained. The five folds are fitted sequentially, while the eight chains within each fold run in parallel. We summarize generalizability using the mean negative log-loss across the five held-out folds. Cross-validation results are saved so that later renders do not repeat these model fits.</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb25"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>cross_validation_path <span class="ot">&lt;-</span></span>
-<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a>  <span class="st">"outputs/diagnostics/cross_validation/reference_cross_validation.rds"</span></span>
+<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/cross_validation/reference_cross_validation.rds"</span>)</span>
 <span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb25-4"><a href="#cb25-4" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(cross_validation_path)) {</span>
 <span id="cb25-5"><a href="#cb25-5" aria-hidden="true" tabindex="-1"></a>  reference_cross_validation <span class="ot">&lt;-</span> <span class="fu">readRDS</span>(cross_validation_path)</span>
@@ -2138,18 +2181,18 @@ from x,np,p: 11, 4723
 <span id="cb25-18"><a href="#cb25-18" aria-hidden="true" tabindex="-1"></a>  )</span>
 <span id="cb25-19"><a href="#cb25-19" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb25-20"><a href="#cb25-20" aria-hidden="true" tabindex="-1"></a>  <span class="fu">dir.create</span>(</span>
-<span id="cb25-21"><a href="#cb25-21" aria-hidden="true" tabindex="-1"></a>    <span class="st">"outputs/diagnostics/cross_validation"</span>,</span>
+<span id="cb25-21"><a href="#cb25-21" aria-hidden="true" tabindex="-1"></a>    <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/cross_validation"</span>),</span>
 <span id="cb25-22"><a href="#cb25-22" aria-hidden="true" tabindex="-1"></a>    <span class="at">recursive =</span> <span class="cn">TRUE</span>,</span>
 <span id="cb25-23"><a href="#cb25-23" aria-hidden="true" tabindex="-1"></a>    <span class="at">showWarnings =</span> <span class="cn">FALSE</span></span>
 <span id="cb25-24"><a href="#cb25-24" aria-hidden="true" tabindex="-1"></a>  )</span>
 <span id="cb25-25"><a href="#cb25-25" aria-hidden="true" tabindex="-1"></a>  <span class="fu">saveRDS</span>(reference_cross_validation, cross_validation_path)</span>
 <span id="cb25-26"><a href="#cb25-26" aria-hidden="true" tabindex="-1"></a>  readr<span class="sc">::</span><span class="fu">write_csv</span>(</span>
 <span id="cb25-27"><a href="#cb25-27" aria-hidden="true" tabindex="-1"></a>    reference_cross_validation<span class="sc">$</span>fold_metrics,</span>
-<span id="cb25-28"><a href="#cb25-28" aria-hidden="true" tabindex="-1"></a>    <span class="st">"outputs/diagnostics/cross_validation/fold_metrics.csv"</span></span>
+<span id="cb25-28"><a href="#cb25-28" aria-hidden="true" tabindex="-1"></a>    <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/cross_validation/fold_metrics.csv"</span>)</span>
 <span id="cb25-29"><a href="#cb25-29" aria-hidden="true" tabindex="-1"></a>  )</span>
 <span id="cb25-30"><a href="#cb25-30" aria-hidden="true" tabindex="-1"></a>  readr<span class="sc">::</span><span class="fu">write_csv</span>(</span>
 <span id="cb25-31"><a href="#cb25-31" aria-hidden="true" tabindex="-1"></a>    reference_cross_validation<span class="sc">$</span>heldout_predictions,</span>
-<span id="cb25-32"><a href="#cb25-32" aria-hidden="true" tabindex="-1"></a>    <span class="st">"outputs/diagnostics/cross_validation/heldout_predictions.csv"</span></span>
+<span id="cb25-32"><a href="#cb25-32" aria-hidden="true" tabindex="-1"></a>    <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/cross_validation/heldout_predictions.csv"</span>)</span>
 <span id="cb25-33"><a href="#cb25-33" aria-hidden="true" tabindex="-1"></a>  )</span>
 <span id="cb25-34"><a href="#cb25-34" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
@@ -2173,28 +2216,28 @@ from x,np,p: 11, 4723
 <tbody>
 <tr class="odd">
 <td style="text-align: right;">1</td>
-<td style="text-align: right;">918</td>
-<td style="text-align: right;">0.582</td>
+<td style="text-align: right;">905</td>
+<td style="text-align: right;">0.608</td>
 </tr>
 <tr class="even">
 <td style="text-align: right;">2</td>
-<td style="text-align: right;">971</td>
-<td style="text-align: right;">0.680</td>
+<td style="text-align: right;">941</td>
+<td style="text-align: right;">0.670</td>
 </tr>
 <tr class="odd">
 <td style="text-align: right;">3</td>
-<td style="text-align: right;">956</td>
-<td style="text-align: right;">0.589</td>
+<td style="text-align: right;">961</td>
+<td style="text-align: right;">0.571</td>
 </tr>
 <tr class="even">
 <td style="text-align: right;">4</td>
-<td style="text-align: right;">950</td>
-<td style="text-align: right;">0.612</td>
+<td style="text-align: right;">962</td>
+<td style="text-align: right;">0.576</td>
 </tr>
 <tr class="odd">
 <td style="text-align: right;">5</td>
-<td style="text-align: right;">928</td>
-<td style="text-align: right;">0.581</td>
+<td style="text-align: right;">954</td>
+<td style="text-align: right;">0.529</td>
 </tr>
 </tbody>
 </table>
@@ -2217,7 +2260,7 @@ from x,np,p: 11, 4723
 <tbody>
 <tr class="odd">
 <td style="text-align: right;">5</td>
-<td style="text-align: right;">0.609</td>
+<td style="text-align: right;">0.591</td>
 </tr>
 </tbody>
 </table>
@@ -2250,7 +2293,7 @@ from x,np,p: 11, 4723
 <span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb28-5"><a href="#cb28-5" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb28-6"><a href="#cb28-6" aria-hidden="true" tabindex="-1"></a>unmeasured_confounding_path <span class="ot">&lt;-</span></span>
-<span id="cb28-7"><a href="#cb28-7" aria-hidden="true" tabindex="-1"></a>  <span class="st">"outputs/diagnostics/unmeasured_confounding/results.rds"</span></span>
+<span id="cb28-7"><a href="#cb28-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/unmeasured_confounding/results.rds"</span>)</span>
 <span id="cb28-8"><a href="#cb28-8" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb28-9"><a href="#cb28-9" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(unmeasured_confounding_path)) {</span>
 <span id="cb28-10"><a href="#cb28-10" aria-hidden="true" tabindex="-1"></a>  unmeasured_confounding_sensitivity <span class="ot">&lt;-</span></span>
@@ -2272,7 +2315,7 @@ from x,np,p: 11, 4723
 <span id="cb28-26"><a href="#cb28-26" aria-hidden="true" tabindex="-1"></a>  )</span>
 <span id="cb28-27"><a href="#cb28-27" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb28-28"><a href="#cb28-28" aria-hidden="true" tabindex="-1"></a>  <span class="fu">dir.create</span>(</span>
-<span id="cb28-29"><a href="#cb28-29" aria-hidden="true" tabindex="-1"></a>    <span class="st">"outputs/diagnostics/unmeasured_confounding"</span>,</span>
+<span id="cb28-29"><a href="#cb28-29" aria-hidden="true" tabindex="-1"></a>    <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/unmeasured_confounding"</span>),</span>
 <span id="cb28-30"><a href="#cb28-30" aria-hidden="true" tabindex="-1"></a>    <span class="at">recursive =</span> <span class="cn">TRUE</span>,</span>
 <span id="cb28-31"><a href="#cb28-31" aria-hidden="true" tabindex="-1"></a>    <span class="at">showWarnings =</span> <span class="cn">FALSE</span></span>
 <span id="cb28-32"><a href="#cb28-32" aria-hidden="true" tabindex="-1"></a>  )</span>
@@ -2282,11 +2325,11 @@ from x,np,p: 11, 4723
 <span id="cb28-36"><a href="#cb28-36" aria-hidden="true" tabindex="-1"></a>  )</span>
 <span id="cb28-37"><a href="#cb28-37" aria-hidden="true" tabindex="-1"></a>  readr<span class="sc">::</span><span class="fu">write_csv</span>(</span>
 <span id="cb28-38"><a href="#cb28-38" aria-hidden="true" tabindex="-1"></a>    unmeasured_confounding_sensitivity<span class="sc">$</span>summary,</span>
-<span id="cb28-39"><a href="#cb28-39" aria-hidden="true" tabindex="-1"></a>    <span class="st">"outputs/diagnostics/unmeasured_confounding/summary.csv"</span></span>
+<span id="cb28-39"><a href="#cb28-39" aria-hidden="true" tabindex="-1"></a>    <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/unmeasured_confounding/summary.csv"</span>)</span>
 <span id="cb28-40"><a href="#cb28-40" aria-hidden="true" tabindex="-1"></a>  )</span>
 <span id="cb28-41"><a href="#cb28-41" aria-hidden="true" tabindex="-1"></a>  readr<span class="sc">::</span><span class="fu">write_csv</span>(</span>
 <span id="cb28-42"><a href="#cb28-42" aria-hidden="true" tabindex="-1"></a>    unmeasured_confounding_sensitivity<span class="sc">$</span>diagnostics,</span>
-<span id="cb28-43"><a href="#cb28-43" aria-hidden="true" tabindex="-1"></a>    <span class="st">"outputs/diagnostics/unmeasured_confounding/diagnostics.csv"</span></span>
+<span id="cb28-43"><a href="#cb28-43" aria-hidden="true" tabindex="-1"></a>    <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/unmeasured_confounding/diagnostics.csv"</span>)</span>
 <span id="cb28-44"><a href="#cb28-44" aria-hidden="true" tabindex="-1"></a>  )</span>
 <span id="cb28-45"><a href="#cb28-45" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
@@ -2338,180 +2381,180 @@ from x,np,p: 11, 4723
 <td style="text-align: left;">153.666666666667 vs 106.333333333333</td>
 <td style="text-align: right;">0.0</td>
 <td style="text-align: right;">0.0</td>
-<td style="text-align: right;">1.436</td>
-<td style="text-align: right;">1.406</td>
-<td style="text-align: right;">0.993</td>
-<td style="text-align: right;">2.060</td>
+<td style="text-align: right;">1.166</td>
+<td style="text-align: right;">1.136</td>
+<td style="text-align: right;">0.704</td>
+<td style="text-align: right;">1.762</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">sbp</td>
 <td style="text-align: left;">153.666666666667 vs 106.333333333333</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">0.5</td>
-<td style="text-align: right;">1.101</td>
-<td style="text-align: right;">1.080</td>
-<td style="text-align: right;">0.749</td>
-<td style="text-align: right;">1.592</td>
+<td style="text-align: right;">0.850</td>
+<td style="text-align: right;">0.836</td>
+<td style="text-align: right;">0.497</td>
+<td style="text-align: right;">1.272</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">sbp</td>
 <td style="text-align: left;">153.666666666667 vs 106.333333333333</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">-0.5</td>
-<td style="text-align: right;">1.969</td>
-<td style="text-align: right;">1.922</td>
-<td style="text-align: right;">1.348</td>
-<td style="text-align: right;">2.837</td>
+<td style="text-align: right;">1.620</td>
+<td style="text-align: right;">1.575</td>
+<td style="text-align: right;">0.963</td>
+<td style="text-align: right;">2.511</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">smoker_current</td>
 <td style="text-align: left;">1 vs 0</td>
 <td style="text-align: right;">0.0</td>
 <td style="text-align: right;">0.0</td>
-<td style="text-align: right;">0.972</td>
-<td style="text-align: right;">0.962</td>
-<td style="text-align: right;">0.740</td>
-<td style="text-align: right;">1.265</td>
+<td style="text-align: right;">0.745</td>
+<td style="text-align: right;">0.733</td>
+<td style="text-align: right;">0.564</td>
+<td style="text-align: right;">0.979</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">smoker_current</td>
 <td style="text-align: left;">1 vs 0</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.832</td>
-<td style="text-align: right;">0.823</td>
-<td style="text-align: right;">0.625</td>
-<td style="text-align: right;">1.098</td>
+<td style="text-align: right;">0.626</td>
+<td style="text-align: right;">0.622</td>
+<td style="text-align: right;">0.468</td>
+<td style="text-align: right;">0.830</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">smoker_current</td>
 <td style="text-align: left;">1 vs 0</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">-0.5</td>
-<td style="text-align: right;">1.145</td>
-<td style="text-align: right;">1.134</td>
-<td style="text-align: right;">0.860</td>
-<td style="text-align: right;">1.515</td>
+<td style="text-align: right;">0.865</td>
+<td style="text-align: right;">0.852</td>
+<td style="text-align: right;">0.637</td>
+<td style="text-align: right;">1.162</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">smoker_current</td>
 <td style="text-align: left;">Missing vs 0</td>
 <td style="text-align: right;">0.0</td>
 <td style="text-align: right;">0.0</td>
-<td style="text-align: right;">0.815</td>
-<td style="text-align: right;">0.813</td>
-<td style="text-align: right;">0.662</td>
-<td style="text-align: right;">0.986</td>
+<td style="text-align: right;">0.795</td>
+<td style="text-align: right;">0.787</td>
+<td style="text-align: right;">0.626</td>
+<td style="text-align: right;">1.001</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">smoker_current</td>
 <td style="text-align: left;">Missing vs 0</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.687</td>
-<td style="text-align: right;">0.684</td>
-<td style="text-align: right;">0.552</td>
-<td style="text-align: right;">0.843</td>
+<td style="text-align: right;">0.657</td>
+<td style="text-align: right;">0.652</td>
+<td style="text-align: right;">0.516</td>
+<td style="text-align: right;">0.828</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">smoker_current</td>
 <td style="text-align: left;">Missing vs 0</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">-0.5</td>
-<td style="text-align: right;">0.959</td>
-<td style="text-align: right;">0.955</td>
-<td style="text-align: right;">0.768</td>
-<td style="text-align: right;">1.185</td>
+<td style="text-align: right;">0.943</td>
+<td style="text-align: right;">0.937</td>
+<td style="text-align: right;">0.729</td>
+<td style="text-align: right;">1.214</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">hdl_c</td>
 <td style="text-align: left;">75 vs 36</td>
 <td style="text-align: right;">0.0</td>
 <td style="text-align: right;">0.0</td>
-<td style="text-align: right;">0.340</td>
-<td style="text-align: right;">0.336</td>
-<td style="text-align: right;">0.219</td>
-<td style="text-align: right;">0.489</td>
+<td style="text-align: right;">0.257</td>
+<td style="text-align: right;">0.252</td>
+<td style="text-align: right;">0.153</td>
+<td style="text-align: right;">0.386</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">hdl_c</td>
 <td style="text-align: left;">75 vs 36</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.239</td>
-<td style="text-align: right;">0.235</td>
-<td style="text-align: right;">0.156</td>
-<td style="text-align: right;">0.345</td>
+<td style="text-align: right;">0.176</td>
+<td style="text-align: right;">0.173</td>
+<td style="text-align: right;">0.112</td>
+<td style="text-align: right;">0.263</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">hdl_c</td>
 <td style="text-align: left;">75 vs 36</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">-0.5</td>
-<td style="text-align: right;">0.454</td>
-<td style="text-align: right;">0.451</td>
-<td style="text-align: right;">0.281</td>
-<td style="text-align: right;">0.658</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">tot_chol</td>
-<td style="text-align: left;">244 vs 139</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: right;">0.0</td>
 <td style="text-align: right;">0.336</td>
 <td style="text-align: right;">0.327</td>
-<td style="text-align: right;">0.198</td>
-<td style="text-align: right;">0.528</td>
+<td style="text-align: right;">0.205</td>
+<td style="text-align: right;">0.524</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">tot_chol</td>
+<td style="text-align: left;">244 vs 139</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">0.193</td>
+<td style="text-align: right;">0.189</td>
+<td style="text-align: right;">0.113</td>
+<td style="text-align: right;">0.299</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">tot_chol</td>
 <td style="text-align: left;">244 vs 139</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.229</td>
-<td style="text-align: right;">0.219</td>
-<td style="text-align: right;">0.137</td>
-<td style="text-align: right;">0.362</td>
+<td style="text-align: right;">0.135</td>
+<td style="text-align: right;">0.132</td>
+<td style="text-align: right;">0.080</td>
+<td style="text-align: right;">0.203</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">tot_chol</td>
 <td style="text-align: left;">244 vs 139</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">-0.5</td>
-<td style="text-align: right;">0.425</td>
-<td style="text-align: right;">0.411</td>
-<td style="text-align: right;">0.256</td>
-<td style="text-align: right;">0.679</td>
+<td style="text-align: right;">0.245</td>
+<td style="text-align: right;">0.240</td>
+<td style="text-align: right;">0.143</td>
+<td style="text-align: right;">0.379</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">bp_treated</td>
 <td style="text-align: left;">0 vs 1</td>
 <td style="text-align: right;">0.0</td>
 <td style="text-align: right;">0.0</td>
-<td style="text-align: right;">0.669</td>
-<td style="text-align: right;">0.660</td>
-<td style="text-align: right;">0.505</td>
-<td style="text-align: right;">0.886</td>
+<td style="text-align: right;">0.518</td>
+<td style="text-align: right;">0.512</td>
+<td style="text-align: right;">0.377</td>
+<td style="text-align: right;">0.701</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">bp_treated</td>
 <td style="text-align: left;">0 vs 1</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.551</td>
-<td style="text-align: right;">0.543</td>
-<td style="text-align: right;">0.414</td>
-<td style="text-align: right;">0.727</td>
+<td style="text-align: right;">0.413</td>
+<td style="text-align: right;">0.406</td>
+<td style="text-align: right;">0.302</td>
+<td style="text-align: right;">0.567</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">bp_treated</td>
 <td style="text-align: left;">0 vs 1</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">-0.5</td>
-<td style="text-align: right;">0.806</td>
-<td style="text-align: right;">0.787</td>
+<td style="text-align: right;">0.608</td>
 <td style="text-align: right;">0.598</td>
-<td style="text-align: right;">1.110</td>
+<td style="text-align: right;">0.439</td>
+<td style="text-align: right;">0.834</td>
 </tr>
 </tbody>
 </table>
@@ -2526,7 +2569,7 @@ from x,np,p: 11, 4723
 <span id="cb30-5"><a href="#cb30-5" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb30-6"><a href="#cb30-6" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb30-7"><a href="#cb30-7" aria-hidden="true" tabindex="-1"></a>ggplot2<span class="sc">::</span><span class="fu">ggsave</span>(</span>
-<span id="cb30-8"><a href="#cb30-8" aria-hidden="true" tabindex="-1"></a>  <span class="st">"outputs/diagnostics/unmeasured_confounding/prr_sensitivity.png"</span>,</span>
+<span id="cb30-8"><a href="#cb30-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">file.path</span>(output_dir, <span class="st">"diagnostics/unmeasured_confounding/prr_sensitivity.png"</span>),</span>
 <span id="cb30-9"><a href="#cb30-9" aria-hidden="true" tabindex="-1"></a>  unmeasured_confounding_prr_plot,</span>
 <span id="cb30-10"><a href="#cb30-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">width =</span> <span class="dv">9</span>,</span>
 <span id="cb30-11"><a href="#cb30-11" aria-hidden="true" tabindex="-1"></a>  <span class="at">height =</span> <span class="fl">6.5</span>,</span>
@@ -2537,7 +2580,7 @@ from x,np,p: 11, 4723
 <div class="cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="study_1_sensitivity_files/figure-html/unnamed-chunk-22-1.png" class="img-fluid figure-img" width="672"></p>
+<p><img src="outputs/figures/study_1_sensitivity/unnamed-chunk-22-1.png" class="img-fluid figure-img" width="672"></p>
 </figure>
 </div>
 </div>
@@ -2591,9 +2634,9 @@ from x,np,p: 11, 4723
 <td style="text-align: right;">0.0</td>
 <td style="text-align: right;">0.0</td>
 <td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.01</td>
-<td style="text-align: right;">1118.53</td>
-<td style="text-align: right;">1700.41</td>
+<td style="text-align: right;">1.02</td>
+<td style="text-align: right;">388.36</td>
+<td style="text-align: right;">896.79</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">sbp</td>
@@ -2611,9 +2654,9 @@ from x,np,p: 11, 4723
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.01</td>
-<td style="text-align: right;">1092.44</td>
-<td style="text-align: right;">1709.99</td>
+<td style="text-align: right;">1.02</td>
+<td style="text-align: right;">424.28</td>
+<td style="text-align: right;">835.68</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">sbp</td>
@@ -2622,258 +2665,258 @@ from x,np,p: 11, 4723
 <td style="text-align: right;">0.5</td>
 <td style="text-align: left;">U prevalence</td>
 <td style="text-align: right;">1.00</td>
-<td style="text-align: right;">1687.07</td>
-<td style="text-align: right;">1903.11</td>
+<td style="text-align: right;">1704.92</td>
+<td style="text-align: right;">1906.96</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">sbp</td>
 <td style="text-align: left;">153.666666666667 vs 106.333333333333</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">-0.5</td>
+<td style="text-align: left;">PRR</td>
+<td style="text-align: right;">1.02</td>
+<td style="text-align: right;">399.86</td>
+<td style="text-align: right;">980.09</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">sbp</td>
+<td style="text-align: left;">153.666666666667 vs 106.333333333333</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">-0.5</td>
+<td style="text-align: left;">U prevalence</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1664.04</td>
+<td style="text-align: right;">1871.96</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">1 vs 0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: left;">PRR</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">1464.84</td>
+<td style="text-align: right;">1826.27</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">1 vs 0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: left;">U prevalence</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">NA</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">1 vs 0</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: left;">PRR</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1248.36</td>
+<td style="text-align: right;">1719.35</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">1 vs 0</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: left;">U prevalence</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1312.23</td>
+<td style="text-align: right;">1726.90</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">1 vs 0</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">-0.5</td>
+<td style="text-align: left;">PRR</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1264.98</td>
+<td style="text-align: right;">1564.06</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">1 vs 0</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">-0.5</td>
+<td style="text-align: left;">U prevalence</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1234.51</td>
+<td style="text-align: right;">1634.96</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">Missing vs 0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: left;">PRR</td>
+<td style="text-align: right;">1.02</td>
+<td style="text-align: right;">674.60</td>
+<td style="text-align: right;">1641.53</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">Missing vs 0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: left;">U prevalence</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">NA</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">Missing vs 0</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: left;">PRR</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">1152.86</td>
+<td style="text-align: right;">1678.81</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">Missing vs 0</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: left;">U prevalence</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">982.77</td>
+<td style="text-align: right;">1543.35</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">Missing vs 0</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">-0.5</td>
+<td style="text-align: left;">PRR</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">949.66</td>
+<td style="text-align: right;">1591.93</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">smoker_current</td>
+<td style="text-align: left;">Missing vs 0</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">-0.5</td>
+<td style="text-align: left;">U prevalence</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">1077.69</td>
+<td style="text-align: right;">1449.82</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">hdl_c</td>
+<td style="text-align: left;">75 vs 36</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: left;">PRR</td>
+<td style="text-align: right;">1.03</td>
+<td style="text-align: right;">272.74</td>
+<td style="text-align: right;">375.75</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">hdl_c</td>
+<td style="text-align: left;">75 vs 36</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: left;">U prevalence</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">NA</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">hdl_c</td>
+<td style="text-align: left;">75 vs 36</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: left;">PRR</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">487.58</td>
+<td style="text-align: right;">1218.46</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">hdl_c</td>
+<td style="text-align: left;">75 vs 36</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: left;">U prevalence</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1720.41</td>
+<td style="text-align: right;">1733.36</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">hdl_c</td>
+<td style="text-align: left;">75 vs 36</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">-0.5</td>
+<td style="text-align: left;">PRR</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">512.77</td>
+<td style="text-align: right;">1329.24</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">hdl_c</td>
+<td style="text-align: left;">75 vs 36</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">-0.5</td>
+<td style="text-align: left;">U prevalence</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1375.26</td>
+<td style="text-align: right;">1899.39</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">tot_chol</td>
+<td style="text-align: left;">244 vs 139</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: left;">PRR</td>
+<td style="text-align: right;">1.03</td>
+<td style="text-align: right;">308.01</td>
+<td style="text-align: right;">1409.95</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">tot_chol</td>
+<td style="text-align: left;">244 vs 139</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: left;">U prevalence</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">NA</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">tot_chol</td>
+<td style="text-align: left;">244 vs 139</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: left;">PRR</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">723.86</td>
+<td style="text-align: right;">1350.37</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">tot_chol</td>
+<td style="text-align: left;">244 vs 139</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: left;">U prevalence</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1411.91</td>
+<td style="text-align: right;">1898.98</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">tot_chol</td>
+<td style="text-align: left;">244 vs 139</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">-0.5</td>
 <td style="text-align: left;">PRR</td>
 <td style="text-align: right;">1.03</td>
-<td style="text-align: right;">229.22</td>
-<td style="text-align: right;">1044.11</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">sbp</td>
-<td style="text-align: left;">153.666666666667 vs 106.333333333333</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">-0.5</td>
-<td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">1.00</td>
-<td style="text-align: right;">1533.73</td>
-<td style="text-align: right;">1653.15</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">1 vs 0</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.01</td>
-<td style="text-align: right;">886.24</td>
-<td style="text-align: right;">1660.80</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">1 vs 0</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">NA</td>
-<td style="text-align: right;">NA</td>
-<td style="text-align: right;">NA</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">1 vs 0</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.01</td>
-<td style="text-align: right;">1228.88</td>
-<td style="text-align: right;">1196.68</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">1 vs 0</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">1.00</td>
-<td style="text-align: right;">1208.95</td>
-<td style="text-align: right;">1735.30</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">1 vs 0</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">-0.5</td>
-<td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.01</td>
-<td style="text-align: right;">984.48</td>
-<td style="text-align: right;">1734.39</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">1 vs 0</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">-0.5</td>
-<td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">1.00</td>
-<td style="text-align: right;">1381.62</td>
-<td style="text-align: right;">1776.06</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">Missing vs 0</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.01</td>
-<td style="text-align: right;">1092.63</td>
-<td style="text-align: right;">1718.18</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">Missing vs 0</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">NA</td>
-<td style="text-align: right;">NA</td>
-<td style="text-align: right;">NA</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">Missing vs 0</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.01</td>
-<td style="text-align: right;">1196.65</td>
-<td style="text-align: right;">1792.48</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">Missing vs 0</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">1.00</td>
-<td style="text-align: right;">970.10</td>
-<td style="text-align: right;">1729.22</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">Missing vs 0</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">-0.5</td>
-<td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.01</td>
-<td style="text-align: right;">1090.02</td>
-<td style="text-align: right;">1566.88</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">smoker_current</td>
-<td style="text-align: left;">Missing vs 0</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">-0.5</td>
-<td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">1.00</td>
-<td style="text-align: right;">1055.84</td>
-<td style="text-align: right;">1566.87</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">hdl_c</td>
-<td style="text-align: left;">75 vs 36</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.07</td>
-<td style="text-align: right;">90.62</td>
-<td style="text-align: right;">560.53</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">hdl_c</td>
-<td style="text-align: left;">75 vs 36</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">NA</td>
-<td style="text-align: right;">NA</td>
-<td style="text-align: right;">NA</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">hdl_c</td>
-<td style="text-align: left;">75 vs 36</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.01</td>
-<td style="text-align: right;">733.80</td>
-<td style="text-align: right;">1564.83</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">hdl_c</td>
-<td style="text-align: left;">75 vs 36</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">1.00</td>
-<td style="text-align: right;">1674.62</td>
-<td style="text-align: right;">1869.24</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">hdl_c</td>
-<td style="text-align: left;">75 vs 36</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">-0.5</td>
-<td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.03</td>
-<td style="text-align: right;">359.88</td>
-<td style="text-align: right;">1094.18</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">hdl_c</td>
-<td style="text-align: left;">75 vs 36</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">-0.5</td>
-<td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">1.00</td>
-<td style="text-align: right;">1323.33</td>
-<td style="text-align: right;">1750.31</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">tot_chol</td>
-<td style="text-align: left;">244 vs 139</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.05</td>
-<td style="text-align: right;">159.00</td>
-<td style="text-align: right;">684.19</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">tot_chol</td>
-<td style="text-align: left;">244 vs 139</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: right;">0.0</td>
-<td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">NA</td>
-<td style="text-align: right;">NA</td>
-<td style="text-align: right;">NA</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">tot_chol</td>
-<td style="text-align: left;">244 vs 139</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.07</td>
-<td style="text-align: right;">91.35</td>
-<td style="text-align: right;">626.47</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">tot_chol</td>
-<td style="text-align: left;">244 vs 139</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">1.01</td>
-<td style="text-align: right;">1668.13</td>
-<td style="text-align: right;">1801.92</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">tot_chol</td>
-<td style="text-align: left;">244 vs 139</td>
-<td style="text-align: right;">0.5</td>
-<td style="text-align: right;">-0.5</td>
-<td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.06</td>
-<td style="text-align: right;">110.90</td>
-<td style="text-align: right;">665.19</td>
+<td style="text-align: right;">241.03</td>
+<td style="text-align: right;">1130.13</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">tot_chol</td>
@@ -2882,8 +2925,8 @@ from x,np,p: 11, 4723
 <td style="text-align: right;">-0.5</td>
 <td style="text-align: left;">U prevalence</td>
 <td style="text-align: right;">1.00</td>
-<td style="text-align: right;">1594.73</td>
-<td style="text-align: right;">1845.03</td>
+<td style="text-align: right;">1746.59</td>
+<td style="text-align: right;">1909.59</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">bp_treated</td>
@@ -2891,9 +2934,9 @@ from x,np,p: 11, 4723
 <td style="text-align: right;">0.0</td>
 <td style="text-align: right;">0.0</td>
 <td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.01</td>
-<td style="text-align: right;">1253.21</td>
-<td style="text-align: right;">1747.60</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1359.75</td>
+<td style="text-align: right;">1809.01</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">bp_treated</td>
@@ -2912,8 +2955,8 @@ from x,np,p: 11, 4723
 <td style="text-align: right;">0.5</td>
 <td style="text-align: left;">PRR</td>
 <td style="text-align: right;">1.01</td>
-<td style="text-align: right;">1479.81</td>
-<td style="text-align: right;">1907.75</td>
+<td style="text-align: right;">1419.68</td>
+<td style="text-align: right;">1872.30</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">bp_treated</td>
@@ -2921,9 +2964,9 @@ from x,np,p: 11, 4723
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">0.5</td>
 <td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">1.01</td>
-<td style="text-align: right;">924.06</td>
-<td style="text-align: right;">1702.23</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">980.58</td>
+<td style="text-align: right;">1351.44</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">bp_treated</td>
@@ -2931,9 +2974,9 @@ from x,np,p: 11, 4723
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">-0.5</td>
 <td style="text-align: left;">PRR</td>
-<td style="text-align: right;">1.00</td>
-<td style="text-align: right;">1321.64</td>
-<td style="text-align: right;">1567.92</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">940.32</td>
+<td style="text-align: right;">1773.65</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">bp_treated</td>
@@ -2941,12 +2984,103 @@ from x,np,p: 11, 4723
 <td style="text-align: right;">0.5</td>
 <td style="text-align: right;">-0.5</td>
 <td style="text-align: left;">U prevalence</td>
-<td style="text-align: right;">1.01</td>
-<td style="text-align: right;">1011.37</td>
-<td style="text-align: right;">1735.36</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">946.90</td>
+<td style="text-align: right;">1582.57</td>
 </tr>
 </tbody>
 </table>
+</div>
+</div>
+</section>
+</section>
+<section id="changes-after-protocol-acceptance" class="level1">
+<h1>Changes after protocol acceptance</h1>
+<p>Following the imputation updates described in <code>study_1.qmd</code>, earlier results and rendered reports are preserved in <code>archive/pre_imputation_update_2026-12-06/</code>; ignored fitted-model caches are retained separately in <code>outputs/models/pre_imputation_update_2026-12-06/</code>. This workflow retains the original cache filenames under the selected configuration’s <code>output_dir</code>.</p>
+<section id="reproducibility-record" class="level2">
+<h2 class="anchored" data-anchor-id="reproducibility-record">Reproducibility record</h2>
+<p>The Quarto execution seed is <code>20260322</code>. Imputation and model-fitting routines use fixed seeds based on <code>20260322</code>; optional sandbox resampling uses <code>20260323</code>. Parallel chains and cross-validation folds use deterministic seed offsets or RNG streams.</p>
+<p>For the shared package lock and automatic restoration, see the <a href="study_1.html#reproducibility-record">reproducibility record in <code>study_1.qmd</code></a>. The chunk below records versions for this render; R and Quarto must be installed separately.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb32"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>quarto_path <span class="ot">&lt;-</span> <span class="fu">Sys.which</span>(<span class="st">"quarto"</span>)</span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">nzchar</span>(quarto_path)) {</span>
+<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>  quarto_version <span class="ot">&lt;-</span> <span class="fu">system2</span>(</span>
+<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a>    quarto_path,</span>
+<span id="cb32-5"><a href="#cb32-5" aria-hidden="true" tabindex="-1"></a>    <span class="st">"--version"</span>,</span>
+<span id="cb32-6"><a href="#cb32-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">stdout =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb32-7"><a href="#cb32-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">stderr =</span> <span class="cn">TRUE</span></span>
+<span id="cb32-8"><a href="#cb32-8" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb32-9"><a href="#cb32-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">cat</span>(<span class="st">"Quarto version:"</span>, <span class="fu">paste</span>(quarto_version, <span class="at">collapse =</span> <span class="st">" "</span>), <span class="st">"</span><span class="sc">\n</span><span class="st">"</span>)</span>
+<span id="cb32-10"><a href="#cb32-10" aria-hidden="true" tabindex="-1"></a>} <span class="cf">else</span> {</span>
+<span id="cb32-11"><a href="#cb32-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">cat</span>(<span class="st">"Quarto CLI: not found in PATH</span><span class="sc">\n</span><span class="st">"</span>)</span>
+<span id="cb32-12"><a href="#cb32-12" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Quarto version: 1.8.27 </code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb34"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">"RNG kind:"</span>, <span class="fu">paste</span>(<span class="fu">RNGkind</span>(), <span class="at">collapse =</span> <span class="st">", "</span>), <span class="st">"</span><span class="sc">\n\n</span><span class="st">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>RNG kind: Mersenne-Twister, Inversion, Rejection </code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb36"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a>utils<span class="sc">::</span><span class="fu">sessionInfo</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>R version 4.4.3 (2025-02-28)
+Platform: aarch64-apple-darwin20
+Running under: macOS Sequoia 15.7.7
+
+Matrix products: default
+BLAS:   /Library/Frameworks/R.framework/Versions/4.4-arm64/Resources/lib/libRblas.0.dylib 
+LAPACK: /Library/Frameworks/R.framework/Versions/4.4-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.0
+
+locale:
+[1] C
+
+time zone: America/Chicago
+tzcode source: internal
+
+attached base packages:
+[1] grid      stats     graphics  grDevices datasets  utils     methods  
+[8] base     
+
+other attached packages:
+ [1] ggbeeswarm_0.7.3 iml_0.11.4       cowplot_1.1.3    patchwork_1.3.0 
+ [5] kableExtra_1.4.0 flextable_0.9.10 officer_0.7.1    knitr_1.50      
+ [9] mice_3.19.0      yaml_2.3.10      posterior_1.6.1  flexBART_2.0.3  
+[13] dbarts_0.9-32    BART_2.9.10      survival_3.8-3   nlme_3.1-167    
+[17] bartCause_1.0-9  lubridate_1.9.4  forcats_1.0.0    stringr_1.5.1   
+[21] dplyr_1.2.0      purrr_1.0.4      readr_2.2.0      tidyr_1.3.2     
+[25] tibble_3.3.1     ggplot2_4.0.2    tidyverse_2.0.0 
+
+loaded via a namespace (and not attached):
+ [1] Rdpack_2.6.3            rlang_1.3.0             magrittr_2.0.3         
+ [4] matrixStats_1.5.0       compiler_4.4.3          systemfonts_1.3.1      
+ [7] vctrs_0.7.2             crayon_1.5.3            pkgconfig_2.0.3        
+[10] shape_1.4.6.1           fastmap_1.2.0           backports_1.5.0        
+[13] labeling_0.4.3          rmarkdown_2.29          tzdb_0.5.0             
+[16] nloptr_2.2.1            ragg_1.3.3              bit_4.6.0              
+[19] xfun_0.52               glmnet_4.1-10           jomo_2.7-6             
+[22] jsonlite_2.0.0          uuid_1.2-1              pan_1.9                
+[25] broom_1.0.8             parallel_4.4.3          R6_2.6.1               
+[28] stringi_1.8.4           RColorBrewer_1.1-3      parallelly_1.42.0      
+[31] boot_1.3-31             rpart_4.1.24            Rcpp_1.0.14            
+[34] iterators_1.0.14        Metrics_0.1.4           timechange_0.3.0       
+[37] Matrix_1.7-3            splines_4.4.3           nnet_7.3-20            
+[40] tidyselect_1.2.1        rstudioapi_0.17.1       abind_1.4-8            
+[43] codetools_0.2-20        listenv_0.9.1           lattice_0.22-6         
+[46] withr_3.0.2             S7_0.2.1                askpass_1.2.1          
+[49] evaluate_1.0.3          future_1.34.0           zip_2.3.2              
+[52] xml2_1.3.8              pillar_1.10.1           tensorA_0.36.2.1       
+[55] checkmate_2.3.2         renv_1.1.8              foreach_1.5.2          
+[58] reformulas_0.4.0        distributional_0.5.0    generics_0.1.3         
+[61] vroom_1.7.0             hms_1.1.3               scales_1.4.0           
+[64] minqa_1.2.8             globals_0.16.3          glue_1.8.0             
+[67] gdtools_0.4.4           tools_4.4.3             data.table_1.17.0      
+[70] lme4_1.1-37             rbibutils_2.3           beeswarm_0.4.0         
+[73] vipor_0.4.7             cli_3.6.6               textshaping_1.0.0      
+[76] fontBitstreamVera_0.1.1 viridisLite_0.4.2       svglite_2.2.2          
+[79] gtable_0.3.6            digest_0.6.37           fontquiver_0.2.1       
+[82] farver_2.1.2            htmltools_0.5.8.1       lifecycle_1.0.5        
+[85] mitml_0.4-5             bit64_4.6.0-1           fontLiberation_0.1.0   
+[88] openssl_2.3.2           MASS_7.3-64            </code></pre>
 </div>
 </div>
 </section>
