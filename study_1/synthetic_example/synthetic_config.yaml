@@ -16,6 +16,14 @@ predictors:
     type: categorical
   - name: DR_PREGHTN
     type: categorical
+  - name: dr_anx_mmh_mx
+    type: categorical
+  - name: dr_dep_mmh_mx
+    type: categorical
+  - name: DR_pgsASD_CX
+    type: continuous
+  - name: DR_INF_FV_PG_MX
+    type: categorical
 
 # Available demographic and birth-history adjustment variables.
 covariates:
@@ -49,7 +57,11 @@ predictor_labels:
   dr_gawks: "Synthetic gestational age, weeks"
   gest_dm_bin: "Synthetic gestational diabetes category"
   DR_PREGHTN: "Synthetic pregnancy hypertension indicator"
+  dr_anx_mmh_mx: "dr_anx_mmh_mx"
+  dr_dep_mmh_mx: "dr_dep_mmh_mx"
+  DR_pgsASD_CX: "DR_pgsASD_CX"
+  DR_INF_FV_PG_MX: "DR_INF_FV_PG_MX"
 
 # Demo joint contrast for the current Study 1 report.
 joint_contrasts:
-  - [dr_agebir_mx, dr_agebir_fx, dr_gawks, gest_dm_bin, DR_PREGHTN]
+  - [dr_agebir_mx, dr_agebir_fx, dr_gawks, gest_dm_bin, DR_PREGHTN, dr_anx_mmh_mx, dr_dep_mmh_mx, DR_pgsASD_CX, DR_INF_FV_PG_MX]
